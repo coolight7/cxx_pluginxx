@@ -83,7 +83,7 @@ using JsonView = utilxx_base::JsonView;
  * - PluginStringView: 字符串视图便捷工具 (纯静态函数集合, 不持有状态;
  *   操作/返回跨边界 ABI 类型 PluginxxStringView/PluginxxString)
  * - PluginString: 主程序堆字符串 RAII (接管 PluginxxString 生命周期;
- *   析构自动经 host->vtable->free 释放)
+ *   析构自动经 pluginxx_host_free 释放)
  * - queryInterface<Iface>: 接口表查询模板
  *
  * 说明: 这些能力放在 C++ 头而非纯 C ABI 头 plugin_api.h, 因为按值返回含
@@ -211,10 +211,10 @@ public:
     /// 返回裸 ABI 串, 调用方负责释放 (PluginString::free / 移入 PluginString RAII))
     static PluginxxString from(const PluginxxHost* h, const PluginxxStringView* sv) {
         PluginxxString res{nullptr, 0};
-        if (!h || !h->vtable || !h->vtable->alloc || !sv || (!sv->data && sv->size == 0)) {
+        if (!h || !sv || (!sv->data && sv->size == 0)) {
             return res;
         }
-        char* p = static_cast<char*>(h->vtable->alloc(sv->size + 1));
+        char* p = static_cast<char*>(pluginxx_host_alloc(h, sv->size + 1));
         if (p) {
             if (sv->size > 0 && sv->data) {
                 std::memcpy(p, sv->data, static_cast<size_t>(sv->size));
@@ -273,10 +273,10 @@ public:
 
     /// 经主程序 alloc 拷贝视图为裸 char* (调用方负责 free)
     static char* strdup(const PluginxxHost* h, const PluginxxStringView* sv) {
-        if (!h || !h->vtable || !h->vtable->alloc || !sv || (!sv->data && sv->size == 0)) {
+        if (!h || !sv || (!sv->data && sv->size == 0)) {
             return nullptr;
         }
-        char* p = static_cast<char*>(h->vtable->alloc(sv->size + 1));
+        char* p = static_cast<char*>(pluginxx_host_alloc(h, sv->size + 1));
         if (p) {
             if (sv->size > 0 && sv->data) {
                 std::memcpy(p, sv->data, static_cast<size_t>(sv->size));
@@ -308,9 +308,7 @@ public:
     /// 释放主程序堆串 (幂等并清空)
     static void free(const PluginxxHost* h, PluginxxString* s) noexcept {
         if (s && s->data) {
-            if (h && h->vtable && h->vtable->free) {
-                h->vtable->free(s->data);
-            }
+            pluginxx_host_free(h, s->data);
             s->data = nullptr;
             s->size = 0;
         }
@@ -389,28 +387,28 @@ const Iface* validateInterface(const void* raw) noexcept {
 
 template<typename Iface>
 const Iface* queryInterface(const PluginxxHost* host, std::string_view iid) noexcept {
-    if (!host || !host->vtable || !host->vtable->query_interface || iid.empty()) {
+    if (!host || iid.empty()) {
         return nullptr;
     }
     PluginxxStringView sv = PluginStringView::from(iid.data(), iid.size());
-    return validateInterface<Iface>(host->vtable->query_interface(host, &sv));
+    return validateInterface<Iface>(pluginxx_host_query_interface(host, &sv));
 }
 
 template<typename Iface>
 const Iface* queryInterface(const PluginxxHost* host, const PluginxxStringView& iid) noexcept {
-    if (!host || !host->vtable || !host->vtable->query_interface || PluginStringView::empty(iid)) {
+    if (!host || PluginStringView::empty(iid)) {
         return nullptr;
     }
-    return validateInterface<Iface>(host->vtable->query_interface(host, &iid));
+    return validateInterface<Iface>(pluginxx_host_query_interface(host, &iid));
 }
 
 template<typename Iface>
 const Iface* queryInterface(const PluginxxHost* host, const char* iid) noexcept {
-    if (!host || !host->vtable || !host->vtable->query_interface || !iid) {
+    if (!host || !iid) {
         return nullptr;
     }
     PluginxxStringView sv = PluginStringView::fromCstr(iid);
-    return validateInterface<Iface>(host->vtable->query_interface(host, &sv));
+    return validateInterface<Iface>(pluginxx_host_query_interface(host, &sv));
 }
 
 /* ==================== 通用接口表聚合 ==================== */
@@ -435,7 +433,7 @@ struct PluginIfaceCore {
     /// 从主程序查询全部通用接口表 (host 为空时返回全 NULL 聚合)
     static PluginIfaceCore query(const PluginxxHost* host) {
         PluginIfaceCore f;
-        if (!host || !host->vtable || !host->vtable->query_interface) {
+        if (!host) {
             return f;
         }
         f.log     = queryInterface<PluginxxLogIface>(host, PLUGINXX_IFACE_LOG);
@@ -1065,13 +1063,13 @@ public:
     /// 经主程序日志接口表输出 (缺失时退回 stderr); 不保存跨实例状态。
     static void
         logToHost(const PluginxxHost* host, int32_t level, std::string_view message) noexcept {
-        if (!host || !host->vtable || !host->vtable->query_interface) {
+        if (!host) {
             logFallback(message);
             return;
         }
         PluginxxStringView iid = PluginStringView::fromCstr(PLUGINXX_IFACE_LOG);
         const auto*        logIface
-            = static_cast<const PluginxxLogIface*>(host->vtable->query_interface(host, &iid));
+            = static_cast<const PluginxxLogIface*>(pluginxx_host_query_interface(host, &iid));
         if (!logIface || !logIface->log) {
             logFallback(message);
             return;
@@ -4139,11 +4137,11 @@ inline void logCreateFailure(
     std::string_view    plugin,
     std::string_view    msg
 ) noexcept {
-    if (!host || !host->vtable || !host->vtable->query_interface) {
+    if (!host) {
         return;
     }
     auto  iid   = PluginStringView::fromCstr(PLUGINXX_IFACE_LOG);
-    auto* iface = static_cast<const PluginxxLogIface*>(host->vtable->query_interface(host, &iid));
+    auto* iface = static_cast<const PluginxxLogIface*>(pluginxx_host_query_interface(host, &iid));
     if (!iface || !iface->log) {
         return;
     }

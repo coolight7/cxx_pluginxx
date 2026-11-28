@@ -1,5 +1,22 @@
 # 变更记录
 
+- **核心 vtable 加表头**（破坏性；布局变了，旧插件二进制要重编）
+  - `PluginxxHostVtable` 最前多了 `uint32_t struct_size` 与 `int32_t version`，三个成员
+    （`alloc` / `free` / `query_interface`）顺序不变；`alloc` 的偏移从 0 变成 8；
+  - 新增 `PLUGINXX_HOST_VTABLE_VERSION` / `_MIN_VERSION` / `_BASELINE_SIZE`，与接口表同一套规矩
+    （成员只能追加在表尾，追加时 `_VERSION` +1、基线不动）；
+  - 新增 C 内联入口 `pluginxx_host_vtable_usable` / `pluginxx_host_alloc` / `pluginxx_host_free` /
+    `pluginxx_host_query_interface`：插件侧不再直接解引用 `host->vtable->*`，表头不可用时
+    返回 NULL / 空操作，而不是读到相邻内存。
+- **`IfaceMeta` 特化跟着表走**：`PluginxxKindIface` / `PluginxxNetIface` / `PluginxxUiIface` /
+  `PluginxxHostVtable` 的特化放进 `pluginxx/api/iface_meta.h`。在此以前 kind / ui 的特化写在
+  主程序的 SDK 头里、net 根本没有，不经主程序头的代码会退化成默认门槛（`min_version = 1`、
+  基线 = 整表长度）。
+- **`#pragma pack(push, 8)` 移到 `extern "C"` 之外**（`api/*.h` 与头文件里的 `pop` 同步调整）：
+  pragma 不受链接块影响，放到块外只为让作用范围一眼可见；结构体布局不变。
+- 原生测试：`testIfaceMeta` 补 kind / net / ui / 核心 vtable 四张；新增核心表表头用例
+  （偏移固定 0 / 4 / 8、表头不可用时 alloc / query 返回空）。
+
 ## 0.3.0
 
 - **能力行带作用域** (`<应用名>.capabilities` v5 → **v6**)

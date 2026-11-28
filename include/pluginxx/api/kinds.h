@@ -23,11 +23,12 @@
 #include "pluginxx/api/app.h"
 #include "pluginxx/api/result.h"
 
+/* 结构体 8 字节对齐: pack 放在 include 之后、extern "C" 之外 */
+#pragma pack(push, 8)
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#pragma pack(push, 8)
 
 #define PLUGINXX_IFACE_KIND PLUGINXX_APP_ID("kind")
 #define PLUGINXX_IFACE_KIND_VERSION 2
@@ -108,10 +109,10 @@ typedef struct PluginxxKindIface {
 /// "error":"..."}` 或能力失败表示这次加载 / 卸载失败。运行器**不要在能力里阻塞**：
 /// 框架会等这次回答（有超时），长任务请自己排队。
 
-#pragma pack(pop)
-
 #ifdef __cplusplus
 }
 #endif
+
+#pragma pack(pop)
 
 #endif /* PLUGINXX_API_KINDS_H */

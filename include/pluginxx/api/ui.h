@@ -22,11 +22,12 @@
 #include "pluginxx/api/app.h"
 #include "pluginxx/api/result.h"
 
+/* 结构体 8 字节对齐: pack 放在 include 之后、extern "C" 之外 */
+#pragma pack(push, 8)
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#pragma pack(push, 8)
 
 #define PLUGINXX_IFACE_UI PLUGINXX_APP_ID("ui")
 /// v3: content and slots split from entries (dropped `update_entry`)
@@ -261,10 +262,10 @@ typedef struct PluginxxUiIface {
     );
 } PluginxxUiIface;
 
-#pragma pack(pop)
-
 #ifdef __cplusplus
 }
 #endif
+
+#pragma pack(pop)
 
 #endif /* PLUGINXX_API_UI_H */

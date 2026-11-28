@@ -22,6 +22,16 @@ _Static_assert(
     "PluginxxStringView::size 必须是 8 字节定长类型"
 );
 
+/* 核心表表头: 纯 C 侧也要能断言偏移 (插件可能用 C 写)。
+   表头 2 个 4 字节字段在最前, 成员从偏移 8 开始, 32/64 位都成立。 */
+_Static_assert(offsetof(PluginxxHostVtable, struct_size) == 0, "核心表表头必须在最前");
+_Static_assert(offsetof(PluginxxHostVtable, version) == 4, "核心表 version 紧跟 struct_size");
+_Static_assert(offsetof(PluginxxHostVtable, alloc) == 8, "核心表成员必须从表头之后开始");
+_Static_assert(
+    PLUGINXX_HOST_VTABLE_BASELINE_SIZE <= sizeof(PluginxxHostVtable),
+    "核心表基线不得超过完整布局"
+);
+
 /* 追加成员必须真的在表尾: 基线（老主程序可见的部分）要么等于完整布局
    （刚重置过基线，此时没有追加段），要么止于第一个追加成员。
    改动布局时这里会先报错, 比运行期“读到别人的内存”更早发现。 */

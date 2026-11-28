@@ -60,11 +60,12 @@
 
 #include "pluginxx/api/abi.h"
 
+/* 结构体 8 字节对齐: pack 放在 include 之后、extern "C" 之外 */
+#pragma pack(push, 8)
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#pragma pack(push, 8)
 
 /* ==================== 能力与广播的枚举值 (v4 / v1 起) ==================== */
 
@@ -644,10 +645,10 @@ typedef struct PluginxxTasksIface {
     void(PLUGINXX_CALL* cancel_task)(PluginxxOperatorHandle* h);
 } PluginxxTasksIface;
 
-#pragma pack(pop)
-
 #ifdef __cplusplus
 }
 #endif
+
+#pragma pack(pop)
 
 #endif /* PLUGINXX_API_TABLES_H */

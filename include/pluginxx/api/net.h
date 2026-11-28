@@ -39,11 +39,12 @@
 
 #include "pluginxx/api/abi.h"
 
+/* 结构体 8 字节对齐: pack 放在 include 之后、extern "C" 之外 */
+#pragma pack(push, 8)
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#pragma pack(push, 8)
 
 /* ==================== 结果码 (表入口的返回值; 业务结论在结果 JSON 的 ok 里) ==================== */
 //
@@ -95,10 +96,10 @@ typedef struct PluginxxNetIface {
     );
 } PluginxxNetIface;
 
-#pragma pack(pop)
-
 #ifdef __cplusplus
 } // extern "C"
 #endif
+
+#pragma pack(pop)
 
 #endif /* PLUGINXX_API_NET_H */

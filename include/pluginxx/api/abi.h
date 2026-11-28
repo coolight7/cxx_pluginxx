@@ -23,12 +23,13 @@
 #include <stdint.h>
 #include <string.h>
 
+/* 结构体 8 字节对齐: pack 放在 include 之后、extern "C" 之外 (链接块不影响 #pragma),
+   作用范围从这里一直到文件末尾的 pop */
+#pragma pack(push, 8)
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/* 结构体 8 字节对齐由下方"插件导出符号控制"段落的 #pragma pack(push, 8) 打开 */
-
 
 /* ==================== 插件导出符号控制与调用约定 ==================== */
 
@@ -73,8 +74,6 @@ extern "C" {
 #ifndef PLUGINXX_MIN_API_VERSION
 #define PLUGINXX_MIN_API_VERSION 1
 #endif
-
-#pragma pack(push, 8)
 
 /* ==================== 字符串视图 (跨边界只读参数统一形态) ==================== */
 
@@ -169,6 +168,17 @@ typedef void(PLUGINXX_CALL* PluginxxOperatorCallback)(
     const PluginxxStringView* payload
 );
 
+/// 不透明句柄 (本头只有前向声明; 定义留在实现侧, 插件只当不透明指针用)
+///
+/// 用法与约束 (下面几个句柄同样适用):
+/// - 插件里只能声明指针、传参、比较, 不能 `sizeof` / 解引用 / new / delete (不完整类型, 写了会
+///   直接编译报错);
+/// - 身份由主程序托管, 伪造或过期的指针由主程序按进程内登记表安全忽略 (只当空操作);
+/// - **定义必须留在实现侧, 且只能留在全局命名空间、只能有一种拼写**。把定义搬进本头等于把 C++
+///   布局抬成 ABI (容器 / 智能指针 / 编译器与 CRT 版本全部耦合), 改名或放进命名空间则会让
+///   插件与主程序看到两个不同的类型。
+/// - 也不要为了“省事”把它们换成 `void*`: 不同句柄会变成同一个类型, 混用不再报错。
+
 /// 异步调用句柄 (仅用于取消; 不可轮询/收尸; 主程序托管生命周期)
 typedef struct PluginxxOperatorHandle PluginxxOperatorHandle;
 
@@ -221,8 +231,25 @@ typedef void*(PLUGINXX_CALL* PluginxxCapabilityStartFunction)(
 
 /* ==================== 核心主程序函数表 ==================== */
 
+/// 核心表版本 (主程序填进 `PluginxxHostVtable.version`)
+///
+/// 表头与其它接口表同一套规矩: 成员只能追加在表尾, 追加时 `_VERSION` +1、
+/// `_BASELINE_SIZE` 不变; `_MIN_VERSION` 是本头这份代码能与之配合工作的最低版本。
+#define PLUGINXX_HOST_VTABLE_VERSION     1
+#define PLUGINXX_HOST_VTABLE_MIN_VERSION 1
+#define PLUGINXX_HOST_VTABLE_BASELINE_SIZE sizeof(PluginxxHostVtable)
+
 /// 核心 vtable: 极简正交基 (内存操作 + COM 风格接口表查询)
+///
+/// - **表头在最前**: 读成员之前先用 [pluginxx_host_vtable_usable] 判一眼, 追加段成员
+///   还要判 `struct_size` 覆盖到那个成员 (C++ 侧用 `pluginxx::ifaceHas`);
+/// - **三个成员是冻结的基线**: 新能力一律 `query_interface` 查新表, 不要往这里加函数; 真要加,
+///   只能追加在表尾并跟上表头规矩, 否则新插件对老主程序会越过表尾读到相邻内存;
+/// - 表头偏移在本头末尾做了编译期自检 (0 / 4 / 8), 写错布局不会拖到运行期才暴露。
 typedef struct PluginxxHostVtable {
+    uint32_t struct_size; ///< 主程序填 sizeof(PluginxxHostVtable)
+    int32_t  version;     ///< 主程序填 [PLUGINXX_HOST_VTABLE_VERSION]
+
     /* ---- 内存 (跨 CRT 堆边界的唯一分配通道; 任意线程可调用) ---- */
     void*(PLUGINXX_CALL* alloc)(uint64_t size);
     void(PLUGINXX_CALL* free)(void* ptr);
@@ -238,6 +265,62 @@ struct PluginxxHost {
     const PluginxxHostVtable* vtable; ///< 核心函数表 (主程序静态)
     void* opaque; ///< 主程序内部 (指向插件实例状态, 插件不得使用)
 };
+
+/* ==================== 核心表入口 (插件侧统一从这里调用) ==================== */
+
+/// 核心表是否可用: 表存在、版本达到最低要求、表长覆盖基线
+///
+/// - `struct_size = 0` 表示主程序没有填表头, 按**不可用**处理 (宁可插件降级, 不要读错位置);
+/// - 插件侧不要直接解引用成员指针, 一律走下面三个入口。
+static inline int32_t pluginxx_host_vtable_usable(const PluginxxHostVtable* vtable) {
+    if (!vtable) {
+        return 0;
+    }
+    return vtable->version >= PLUGINXX_HOST_VTABLE_MIN_VERSION
+                && vtable->struct_size >= PLUGINXX_HOST_VTABLE_BASELINE_SIZE
+            ? 1
+            : 0;
+}
+
+/// 申请主程序堆内存 (表不可用或分配失败返回 NULL)
+static inline void* pluginxx_host_alloc(const PluginxxHost* host, uint64_t size) {
+    if (!host || !pluginxx_host_vtable_usable(host->vtable) || !host->vtable->alloc) {
+        return NULL;
+    }
+    return host->vtable->alloc(size);
+}
+
+/// 释放主程序堆内存 (空指针与不可用表都是空操作)
+static inline void pluginxx_host_free(const PluginxxHost* host, void* ptr) {
+    if (!ptr || !host || !pluginxx_host_vtable_usable(host->vtable) || !host->vtable->free) {
+        return;
+    }
+    host->vtable->free(ptr);
+}
+
+/// 查接口表 (表不可用或主程序不实现该 IID 时返回 NULL)
+static inline const void* pluginxx_host_query_interface(
+    const PluginxxHost*       host,
+    const PluginxxStringView* iid
+) {
+    if (!host || !iid || !pluginxx_host_vtable_usable(host->vtable)
+        || !host->vtable->query_interface) {
+        return NULL;
+    }
+    return host->vtable->query_interface(host, iid);
+}
+
+/* 表头偏移固定在 0 / 4, 成员从 8 开始: 任何一方的头文件或编译选项弄错,
+   都在编译期报错, 而不是在插件加载后变成奇怪的崩溃。32/64 位都成立。 */
+#if defined(__cplusplus)
+static_assert(offsetof(PluginxxHostVtable, struct_size) == 0, "核心表表头必须在最前");
+static_assert(offsetof(PluginxxHostVtable, version) == 4, "核心表 version 紧跟 struct_size");
+static_assert(offsetof(PluginxxHostVtable, alloc) == 8, "核心表成员必须从表头之后开始");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(offsetof(PluginxxHostVtable, struct_size) == 0, "核心表表头必须在最前");
+_Static_assert(offsetof(PluginxxHostVtable, version) == 4, "核心表 version 紧跟 struct_size");
+_Static_assert(offsetof(PluginxxHostVtable, alloc) == 8, "核心表成员必须从表头之后开始");
+#endif
 
 /* ==================== 插件入口符号 (dlsym) ==================== */
 
@@ -324,10 +407,10 @@ typedef struct PluginxxBuiltinManifest {
 /// 并在启动早期经 `pluginxx::setBuiltinPluginProvider` 注册给插件框架
 /// (见 `pluginxx/host/manifest.h`); 插件框架因此不引用任何主程序导出的符号。
 
-#pragma pack(pop)
-
 #ifdef __cplusplus
 }
 #endif
+
+#pragma pack(pop)
 
 #endif /* PLUGINXX_API_ABI_H */
