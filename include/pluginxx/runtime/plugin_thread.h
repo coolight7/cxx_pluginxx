@@ -30,7 +30,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#elif defined(__linux__)
+#elif XX_IS_LINUX_D
 #include <pthread.h>
 #endif
 
@@ -47,14 +47,14 @@ inline void setCurrentThreadName(std::string_view name) noexcept {
         ::SetThreadDescription(::GetCurrentThread(), wide.c_str());
     } catch (...) {
     }
-#elif defined(__linux__)
+#elif XX_IS_LINUX_D
     // pthread 限制 16 字节 (含结尾 NUL)
     std::string shortName{name};
     if (shortName.size() > 15) {
         shortName.resize(15);
     }
     ::pthread_setname_np(::pthread_self(), shortName.c_str());
-#elif defined(__APPLE__)
+#elif XX_IS_MACOS_D || XX_IS_IOS_D
     std::string shortName{name};
     if (shortName.size() > 15) {
         shortName.resize(15);
