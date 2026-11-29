@@ -39,6 +39,8 @@
 #include <string_view>
 #include <vector>
 
+PLUGINXX_DLL_IFACE_WARN_PUSH
+
 namespace pluginxx {
 
 /// 实例侧的能力登记记录 (提供者插件自己的登记表, 卸载/禁用时据此逐条撤销)
@@ -261,3 +263,5 @@ private:
 };
 
 } // namespace pluginxx
+
+PLUGINXX_DLL_IFACE_WARN_POP

@@ -50,6 +50,8 @@
 #include <thread>
 #include <vector>
 
+PLUGINXX_DLL_IFACE_WARN_PUSH
+
 namespace pluginxx {
 
 /// 插件实例基类 (定义在 `pluginxx/runtime/instance_base.h`; 这里只需要弱引用)
@@ -408,3 +410,5 @@ inline void unsubscribePluginBroadcast(PluginxxSubscription* sub) {
 }
 
 } // namespace pluginxx
+
+PLUGINXX_DLL_IFACE_WARN_POP
