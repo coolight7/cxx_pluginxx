@@ -38,18 +38,21 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 
 namespace pluginxx {
 struct OpCore;
 } // namespace pluginxx
 
-/// 完成通知端点独立于 OpCore 保存, 避免插件违约在 Operation 回收后再次
-/// 调用 notify.done 时解引用已经释放的 OpCore。端点由句柄 tombstone 保活。
+/// 完成通知端点独立于 OpCore 保存: 插件违约在 Operation 回收后再调一次
+/// notify.done 时, 主程序先按裸指针确认端点还活着 (见下方弱引用登记表),
+/// 查不到就只记日志 —— 不会解引用已经释放的内存。
 ///
 /// endpoint 在操作完成前强持有 OpCore。这样即使 manager/runtime 先析构,
 /// 插件仍持有 notify.host_ud 时也不会落到已经释放的 OpCore; 第一次完成会
 /// 原子化地取走这份强引用, 随后由完成包继续保活到 IO 提交结束。
+/// 操作终结后端点随句柄一起释放: 迟到的 done 由登记表校验证件。
 struct PluginxxOperationCompletionEndpoint {
     std::mutex                        mutex;
     std::shared_ptr<pluginxx::OpCore> operation;
@@ -81,6 +84,90 @@ struct PluginxxOperatorHandle : std::enable_shared_from_this<PluginxxOperatorHan
     std::atomic<bool>                                    canceled{false};
     std::atomic<bool>                                    completed{false};
 };
+
+namespace pluginxx {
+namespace detail {
+
+/// 存活对象登记表: 只保存 `weak_ptr`, 不延长对象寿命
+///
+/// 为何需要它: ABI 把操作句柄与完成端点交给插件时只有裸指针。早先的做法是把它们
+/// 永久挂在实例的登记表里保活 ("tombstone"), 于是**每做一次操作就永久留下两个
+/// 对象** —— 长跑进程内存按操作次数线性增长 (实测每秒几十次操作时, 数小时涨上百
+/// MB)。现在对象随操作结束释放, 迟到的 cancel / done 先按裸指针查这张表:
+/// 查得到才访问, 查不到就当它已经结束 (记日志后忽略), 因此既能回收也不会
+/// 解引用已释放内存。
+///
+/// 表项超过阈值时清理已过期项, 因此大小与"同时在飞的操作数"同数量级。
+template <typename T>
+class LivePointerRegistry {
+public:
+    /// 登记一个存活对象 (同一指针重复登记时覆盖)
+    void add(const T* pointer, const std::weak_ptr<T>& object) {
+        if (!pointer) {
+            return;
+        }
+        std::lock_guard lock(mutex_);
+        table_[pointer] = object;
+        if (table_.size() > kPruneThreshold) {
+            pruneLocked();
+        }
+    }
+
+    /// 按裸指针取回对象; 对象已释放或从未登记时返回空
+    std::shared_ptr<T> find(const T* pointer) {
+        if (!pointer) {
+            return nullptr;
+        }
+        std::lock_guard lock(mutex_);
+        const auto      it = table_.find(pointer);
+        if (it == table_.end()) {
+            return nullptr;
+        }
+        if (auto object = it->second.lock()) {
+            return object;
+        }
+        table_.erase(it);
+        return nullptr;
+    }
+
+    /// 当前登记项数 (含已过期尚未清理的项, 供测试与诊断使用)
+    size_t size() {
+        std::lock_guard lock(mutex_);
+        return table_.size();
+    }
+
+private:
+    void pruneLocked() {
+        for (auto it = table_.begin(); it != table_.end();) {
+            if (it->second.expired()) {
+                it = table_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+
+    /// 超过这个数量才清理过期项
+    static constexpr size_t kPruneThreshold = 1024;
+
+    std::mutex                                     mutex_;
+    std::unordered_map<const T*, std::weak_ptr<T>> table_;
+};
+
+/// 进程内的操作句柄登记 (永不解构: 插件在进程收尾阶段仍可能回调)
+inline LivePointerRegistry<::PluginxxOperatorHandle>& operatorHandleRegistry() {
+    static auto* registry = new LivePointerRegistry<::PluginxxOperatorHandle>();
+    return *registry;
+}
+
+/// 进程内的完成端点登记 (同上)
+inline LivePointerRegistry<::PluginxxOperationCompletionEndpoint>& completionEndpointRegistry() {
+    static auto* registry = new LivePointerRegistry<::PluginxxOperationCompletionEndpoint>();
+    return *registry;
+}
+
+} // namespace detail
+} // namespace pluginxx
 
 namespace pluginxx {
 struct OpDrive {
@@ -165,24 +252,26 @@ struct OpCore : std::enable_shared_from_this<OpCore> {
         try {
             std::lock_guard runtimeLock(core->runtime_->operationsMutex);
             core->runtime_->operations.emplace(core->id_, core);
-            // ABI 句柄是调用方可持有的裸指针；活动索引移除后仍保留主程序
-            // tombstone，迟到 cancel 只会观察 completed，不访问已释放对象。
+            // 活动操作由实例保活到终结为止; 句柄与完成端点的裸指针不靠引用计数,
+            // 而是登记到弱引用表 (见上方 LivePointerRegistry), 迟到调用因此
+            // 既可以安全忽略, 又不会把对象永久留在内存里。
             //
             // 登记表用实例互斥保护: 受理已经前移到调用线程 (插件线程), 收尾仍在 IO 线程。
             std::lock_guard recordsLock(provider->recordsMutex);
-            provider->operatorHandles.push_back(core->handle_);
             provider->outstandingOps.push_back(core->handle_);
-            provider->completionEndpoints.push_back(core->completionEndpoint_);
             if (caller && caller != provider) {
                 std::lock_guard callerLock(caller->recordsMutex);
-                caller->operatorHandles.push_back(core->handle_);
                 caller->outstandingOps.push_back(core->handle_);
-                caller->completionEndpoints.push_back(core->completionEndpoint_);
             }
         } catch (...) {
             core->releaseRecords();
             throw;
         }
+        detail::operatorHandleRegistry().add(core->handle_.get(), core->handle_);
+        detail::completionEndpointRegistry().add(
+            core->completionEndpoint_.get(),
+            core->completionEndpoint_
+        );
         return core;
     }
 
@@ -240,6 +329,11 @@ struct OpCore : std::enable_shared_from_this<OpCore> {
             }
             keep.push_back(core->handle_);
         }
+        detail::operatorHandleRegistry().add(core->handle_.get(), core->handle_);
+        detail::completionEndpointRegistry().add(
+            core->completionEndpoint_.get(),
+            core->completionEndpoint_
+        );
         return core;
     }
 
@@ -509,12 +603,24 @@ public:
         releaseRecords();
     }
 
-    /// notify 的 host_ud 只指向主程序拥有的完成端点；Operation 已回收时，
-    /// 迟到 done 只记录并丢弃，不访问已经失效的插件操作状态。
+    /// notify 的 host_ud 只指向主程序拥有的完成端点。操作已回收时, 端点也随之
+    /// 释放: 这里先按裸指针查弱引用登记表, 查不到就当迟到通知丢弃 —— 既不访问
+    /// 已释放内存, 也不会把端点永久留在内存里。
     static void PLUGINXX_CALL
         onEndpointDone(void* ud, int32_t status, const PluginxxStringView* payload) noexcept {
-        auto* endpoint = static_cast<PluginxxOperationCompletionEndpoint*>(ud);
+        if (!ud) {
+            return;
+        }
+        std::shared_ptr<PluginxxOperationCompletionEndpoint> endpoint;
+        try {
+            endpoint = detail::completionEndpointRegistry().find(
+                static_cast<const PluginxxOperationCompletionEndpoint*>(ud)
+            );
+        } catch (...) {
+            endpoint = nullptr;
+        }
         if (!endpoint) {
+            XX_LOGW("Late plugin completion ignored (unknown completion endpoint)");
             return;
         }
         if (auto operation = endpoint->takeOperation()) {
@@ -855,14 +961,24 @@ private:
     asio::steady_timer                                   finished_;
 };
 
-/// 任意线程取消：先捕获独立句柄，再把完整检查与插件 cancel 调用交给 IO。
+/// 任意线程取消：先按裸指针确认句柄仍存活, 再交给 IO 做完整检查与插件 cancel
+///
+/// 句柄只在操作未终结时登记在弱引用表里 (见 [detail::LivePointerRegistry]);
+/// 查不到说明操作已经结束, 按 ABI 约定调用方不得再使用该指针 —— 安全忽略。
 inline void cancelPluginOperation(PluginxxOperatorHandle* handle) noexcept {
     if (!handle) {
         return;
     }
     std::shared_ptr<PluginxxOperatorHandle> keep;
     try {
-        keep = handle->shared_from_this();
+        keep = detail::operatorHandleRegistry().find(handle);
+    } catch (...) {
+        keep = nullptr;
+    }
+    if (!keep) {
+        return;
+    }
+    try {
         if (enqueueRuntimeAction(
                 keep->runtime.lock(),
                 [keep] {

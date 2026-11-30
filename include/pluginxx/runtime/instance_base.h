@@ -148,14 +148,16 @@ struct PluginInstanceBase {
         return lifecycleStop != nullptr && lifecycleStarted && !lifecycleStopped;
     }
 
-    /// 操作登记表 (句柄保活 / 完成端点 / 活动操作)
+    /// 活动操作登记表 (只放**未终结**的操作)
     ///
     /// 读写分处两条线程: 受理在调用线程 (插件线程), 收尾在 IO 线程, 因此一律在
     /// [recordsMutex] 下访问。
-    mutable std::mutex                                                  recordsMutex;
-    std::vector<std::shared_ptr<::PluginxxOperatorHandle>>              operatorHandles;
-    std::vector<std::shared_ptr<::PluginxxOperationCompletionEndpoint>> completionEndpoints;
-    std::vector<std::shared_ptr<::PluginxxOperatorHandle>>              outstandingOps;
+    ///
+    /// 终结的操作用完即释放: 句柄与完成端点的裸指针由 `pluginxx::detail` 的弱引用
+    /// 登记表按指针校验 (见 op_driver.h), 不再靠实例永久保活 —— 后者会让内存随
+    /// 操作次数线性增长 (每秒几十次操作的长跑进程实测数小时涨上百 MB)。
+    mutable std::mutex                                     recordsMutex;
+    std::vector<std::shared_ptr<::PluginxxOperatorHandle>> outstandingOps;
 
     /// ==================== 通用表相关登记 (仅主程序 IO 线程读写) ====================
     ///

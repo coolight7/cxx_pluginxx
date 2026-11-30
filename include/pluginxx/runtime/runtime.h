@@ -477,8 +477,10 @@ struct PluginRuntime {
 
     /// 无主操作 (主程序自己发起、没有实例租约) 的句柄保活表
     ///
-    /// 普通的 Operation 由所属实例的 `operatorHandles` 保活; 无主操作没有实例, 而调用方
-    /// 手里的裸指针要能安全地再传给取消入口 (已完成时是空操作), 所以由运行时自己保活。
+    /// 普通的 Operation 由所属实例的 `outstandingOps` 保活到终结为止; 终结后句柄与
+    /// 完成端点随引用计数释放, 迟到的 cancel/done 由 `pluginxx::detail` 的弱引用登记表
+    /// 按裸指针校验 (见 op_driver.h)。无主操作没有实例, 因此这里保留最近
+    /// [kDetachedHandleKeep] 个句柄作为"刚结束"的回旋余地。
     /// 长度超过 [kDetachedHandleKeep] 时先清已完成项。
     ///
     /// 建无主操作的入口可能来自多个线程 (io 上的功能埋点派发、插件线程上的
