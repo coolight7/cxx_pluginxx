@@ -8,7 +8,9 @@
 #include "utilxx_base/json.h"
 #include "yaml-cpp/yaml.h"
 
+#include <cerrno>
 #include <charconv>
+#include <cstdlib>
 #include <system_error>
 #include <utility>
 
@@ -50,11 +52,12 @@ utilxx_base::Json yamlToJson(const YAML::Node& node) {
             return utilxx_base::Json(false);
         }
         {
-            const char* first = text.data();
-            const char* last  = text.data() + text.size();
-            double      value = 0;
-            if (auto rc = std::from_chars(first, last, value);
-                rc.ec == std::errc{} && rc.ptr == last) {
+            // 浮点解析用 strtod: std::from_chars 的浮点重载在 iOS 上要 iOS 26 才有
+            // (整数重载各平台都有, 见上), 这里统一成一种写法, 要求整段都是数字
+            char*  end   = nullptr;
+            errno        = 0;
+            double value = std::strtod(text.c_str(), &end);
+            if (errno == 0 && end != text.c_str() && end == text.c_str() + text.size()) {
                 return utilxx_base::Json(value);
             }
         }
