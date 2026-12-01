@@ -765,7 +765,7 @@ private:
 /// 根只有一类: **受控轮询根** ([PolledRoot], 声明式受控轮询的工具 / 后台任务)。
 /// 它等的是插件本地 reactor 上的内核就绪事件 (socket/管道/文件/本地 timer)。
 /// `poll_one` 只能"执行已就绪 handler", 不会让等待对象到期, 因此这类根需要"有操作
-/// 进行中时轮询": 有进展立即续票、无进展退避 `kPollIntervalMs`, 空闲 (无未结束的
+/// 进行中时轮询": 有进展立即续请求、无进展退避 `kPollIntervalMs`, 空闲 (无未结束的
 /// polled 操作) 时不申请请求、不建定时器。
 class PollOneBridge {
 public:
@@ -1256,7 +1256,7 @@ private:
     /// 受控轮询的调度策略 (调用方持 [mutex_])。
     ///
     /// - 无未结束的 polled 操作 (`polledRoots_ == 0`): 不轮询, 突发计数归零;
-    /// - 本轮 `poll_one` 执行到了 handler (有进展) 且未达突发上限: 立即续票,
+    /// - 本轮 `poll_one` 执行到了 handler (有进展) 且未达突发上限: 立即续请求,
     ///   等待中的网络/子进程/文件就能在就绪的下一个瞬间被处理 (最坏延迟 = 退避时间片);
     /// - 否则: 安排一次退避 (无进展 = `kPollIntervalMs`; 达到突发上限 = 让出
     ///   `kPollBurstYieldMs` 给主程序与同实例其它操作), 已有已排定的退避时不重复安排。
@@ -1281,7 +1281,7 @@ private:
             backoffMs  = kPollIntervalMs;
         }
         if (pumpWaitScheduled_) {
-            return PumpDecision::Stop; // 已有已排定的退避: 到点后会自己续票
+            return PumpDecision::Stop; // 已有已排定的退避: 到点后会自己续请求
         }
         pumpWaitScheduled_ = true;
         idlePollCount_.fetch_add(1, std::memory_order_acq_rel);
@@ -2717,7 +2717,7 @@ inline std::shared_ptr<ProviderRoot> startProviderRoot(
 /// - `return` true = 已排入任务表并将被推进; false = 没排上 (主机没有 tasks 表 /
 ///   register_task 拒绝), 任务体一行都不会执行 — 调用方如果要"完成时必须交回结果",
 ///   必需检查这个返回值 (否则完成通知永远不会发出)
-/// - 需要 `finishLater` 之类自动完成兜底的场景, 用它的 guard 更简单
+/// - 需要 `finishLater` 之类由框架自动完成收尾的场景, 用它的 guard 更简单
 ///   (guard 在闭包被丢弃时自动交 FAILED)
 template<typename Ctx, typename Fn>
 inline bool spawn(Ctx& ctx, Fn&& fn) {
@@ -3592,7 +3592,7 @@ template<typename Ctx, typename StartFn, typename DoneFn>
 inline void tableOpCallback(const Ctx& ctx, StartFn&& start, DoneFn&& done) {
     using Done = std::decay_t<DoneFn>;
     /// 回调上下文: 第一字段只是一块占位 (让整个结构至少 8 字节)
-    /// - 主程序不读 `user_data` 的内容 (只按原样透传), 但会对它按指针读 8 字节,
+    /// - 主程序不读 `user_data` 的内容 (只按原样传递), 但会对它按指针读 8 字节,
     ///   所以不能直接把很小的函子当 `user_data` 用 (空函子只占 1 字节 → 越界读)
     struct Holder {
         uint64_t magic = 0;

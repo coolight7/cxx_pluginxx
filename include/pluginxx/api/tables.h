@@ -445,7 +445,7 @@ typedef struct PluginxxSchedulerIface {
     /// 取消尚未开始的 ticket (**幂等、非阻塞**; 任意线程可调用):
     /// - 尚未执行的 ticket 之后不再执行回调; 正在执行的回调不会被强行中断,
     ///   它由插件自己的 root 收束协议 (取消/完成) 收尾;
-    /// - 取消后票不再持有实例 lease, 因此关闭等待可以继续推进。
+    /// - 取消后请求不再持有实例 lease, 因此关闭等待可以继续推进。
     void(PLUGINXX_CALL* cancel_driver)(PluginxxDriver* driver);
 } PluginxxSchedulerIface;
 
@@ -624,7 +624,7 @@ typedef struct PluginxxTasksIface {
     ///   唤醒并停止任务; 不可取消可传 NULL
     /// - notify: 【出参】主程序填写的完成通知器 (PluginxxOperatorNotify 值
     ///   拷贝); 插件协程结束 (帧销毁后) 经 notify.done 恰好一次上报 → 主程序
-    ///   guard.reset + 回收句柄。以 const 指针形式入参无法回填 —— 主程序只能
+    ///   guard.reset + 回收句柄。以 const 指针形式入参无法写回 —— 主程序只能
     ///   自建一个无法告知插件的 notify, 与本表"插件上报完成"语义矛盾, 必须
     ///   为出参
     /// - notify.done 线程属性与既有 ABI 契约一致: 可从【任意线程】回调

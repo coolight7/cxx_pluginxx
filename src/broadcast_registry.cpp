@@ -67,7 +67,7 @@ std::string BroadcastRegistry::validateDecl(const BroadcastDecl& decl) {
         return "broadcast `" + decl.id + "`: system scope requires publish: owner";
     }
     if (decl.pushOnSubscribe && decl.cache != BroadcastCache_e::Latest) {
-        // 订阅时没有当前值可推, 声明自相矛盾 (生成物也会拦, 这里兜住运行期声明)
+        // 订阅时没有当前值可推, 声明自相矛盾 (生成物也会拦, 这里拦截运行期声明)
         return "broadcast `" + decl.id + "`: pushOnSubscribe requires cache: latest";
     }
     return {};
@@ -709,7 +709,7 @@ void BroadcastRegistry::scheduleFlush(int64_t delayMs) {
         scheduler = scheduler_;
     }
     if (!scheduler) {
-        // 没有调度器: 补发退化为"下一次发布时顺便补" (由 publish 的 flushArmed_ 兜住)
+        // 没有调度器: 补发退化为"下一次发布时顺便补" (由 publish 的 flushArmed_ 保证)
         std::lock_guard lock(mutex_);
         flushArmed_ = false;
         return;

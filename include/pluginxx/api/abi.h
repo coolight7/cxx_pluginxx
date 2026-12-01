@@ -374,7 +374,7 @@ typedef void(PLUGINXX_CALL* PluginxxDestroyFn)(
 /// 全部生命周期入口的公共约定:
 /// - `create` / `stop` / `destroy` 一律 `void` + 完成通知, 不用"返回值表示成败";
 /// - 只有每作用域的 `mount` 返回 user data (否则 `unmount` 拿不到它);
-/// - 异常必须由插件自己捕获 (跨越 C ABI 抛异常是未定义行为), SDK 的导出宏兜住了这一层。
+/// - 异常必须由插件自己捕获 (跨越 C ABI 抛异常是未定义行为), SDK 的导出宏处理了这一层。
 
 /* ==================== 插件入口符号名 (由主程序定义, 见 pluginxx/api/entry.h) ==================== */
 

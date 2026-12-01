@@ -36,7 +36,7 @@
 #include <string>
 #include <utility>
 
-/// 驱动请求: 一次票 = 一次有界回调 (`PluginxxDriveOnceFn`)。
+/// 驱动请求: 一次请求 = 一次有界回调 (`PluginxxDriveOnceFn`)。
 ///
 /// 句柄与生命周期:
 /// - 裸指针句柄在"已排队 / 正在执行"期间有效 (由实例的请求表与投递闭包持有), 插件

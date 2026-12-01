@@ -129,7 +129,7 @@ public:
     /// 留在待重放队列里永不执行 (实例关闭最终按超时收尾)。
     void stop() noexcept {
         if (thread_.joinable()) {
-            // 先放掉 work guard 让 run() 自然返回, 再 stop() 兜底 (有未完成的定时器时
+            // 先放掉 work guard 让 run() 自然返回, 再 stop() 后备 (有未完成的定时器时
             // run() 不会自己返回)。
             work_.reset();
             if (context_) {
