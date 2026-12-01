@@ -1,4 +1,4 @@
-/// pluginxx 纯 C ABI 契约 (插件框架的跨边界部分; 与主程序业务无关)
+/// pluginxx 纯 C ABI 约定 (插件框架的跨边界部分; 与主程序业务无关)
 ///
 /// 内容:
 /// - 导出符号控制 (`PLUGINXX_EXPORT`) 与调用约定 (`PLUGINXX_CALL`)
@@ -9,7 +9,7 @@
 /// - 入口函数指针类型 (元信息填表 + 生命周期"调用 → 恰好一次完成通知")
 ///   (入口**符号名**由主程序提供, 见 `pluginxx/api/entry.h`)
 ///
-/// 契约稳定性: 本头中的 **C 符号名 / 结构体名 / 宏名 / 表名一律冻结**,
+/// 约定稳定性: 本头中的 **C 符号名 / 结构体名 / 宏名 / 表名一律冻结**,
 /// 改动即破坏已编译的插件二进制。通用接口表的 IID 由**应用名 + 表名**拼出
 /// (见 `pluginxx/api/app.h` 的 [PLUGINXX_APP_ID]), **表名部分冻结、应用名由构建配置给出**;
 /// 业务接口表 (工具/权限/回调/会话/模型/提示词/资源/图 等与主程序业务相关的表)
@@ -57,8 +57,8 @@ extern "C" {
 
 /// 全局 API 版本 (本框架的 SDK 版本, 用于展示与新增能力判定)
 ///
-/// - 代码里的默认值保持 1: 本库被多个主程序共用, 默认值不跟随某一个主程序的契约;
-/// - 需要更高契约的主程序在**自己的**构建参数里覆盖 (见 CMake 选项
+/// - 代码里的默认值保持 1: 本库被多个主程序共用, 默认值不跟随某一个主程序的约定;
+/// - 需要更高约定的主程序在**自己的**构建参数里覆盖 (见 CMake 选项
 ///   `PLUGINXX_API_VERSION` / `PLUGINXX_MIN_API_VERSION`), 同一份源码编出来的
 ///   框架与插件因此总是看到同一个值。
 #ifndef PLUGINXX_API_VERSION
@@ -219,7 +219,7 @@ typedef void(PLUGINXX_CALL* PluginxxOperatorCancelFunction)(void* user_data, voi
 
 typedef struct PluginxxSubscription PluginxxSubscription;
 
-/// 能力方法处理器启动函数 (操作契约):
+/// 能力方法处理器启动函数 (操作约定):
 typedef void*(PLUGINXX_CALL* PluginxxCapabilityStartFunction)(
     void*                              ctx,
     const PluginxxHost*           caller_host,

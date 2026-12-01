@@ -17,7 +17,7 @@
 ///   伪造/过期指针只会被安全忽略 (不解引用)。
 ///
 /// 实例 lease 采用 `lifecycle` 模式: 实例进入 `Closing` 后仍需允许驱动, 因为关闭
-/// 的第一步就是取消全部 Operation, 而插件的取消收束 (取消回调 → 唤醒 → 下一个
+/// 的第一步就是取消全部 Operation, 而插件的取消收尾 (取消回调 → 唤醒 → 下一个
 /// 有限步骤) 必须能继续跑完, 否则关闭必然超时。禁止新工作由 `acceptsOperations`
 /// 与各注册入口把关 (不在这里), 本文件只保证 ticket 的排队/执行/取消语义。
 ///
@@ -40,13 +40,13 @@
 ///
 /// 句柄与生命周期:
 /// - 裸指针句柄在"已排队 / 正在执行"期间有效 (由实例的请求表与投递闭包持有), 插件
-///   只能在该窗口内 `cancel_driver`; 实例侧另保留最近 16 张已收束请求作为墓碑窗口,
-///   吸收"刚收束就取消"的迟到调用;
+///   只能在该窗口内 `cancel_driver`; 实例侧另保留最近 16 张已结束请求作为墓碑窗口,
+///   吸收"刚结束就取消"的迟到调用;
 /// - 句柄校验由进程级地址注册表统一处理 ([cancelByHandle]): 过期/伪造指针只被忽略;
-/// - 出队执行 (`runOnIo`) 或取消 (`cancel`) 后释放实例 lease 并摘除登记。
+/// - 出队执行 (`runOnIo`) 或取消 (`cancel`) 后释放实例 lease 并移除登记。
 struct PluginxxDriver : std::enable_shared_from_this<PluginxxDriver> {
     /// 状态机的唯一所有权令牌: Idle 由"执行"与"取消"两方 CAS 竞争, 胜者负责
-    /// 收束 (释放 lease)。
+    /// 结束 (释放 lease)。
     enum class State : uint32_t {
         Idle     = 0, ///< 已排队, 尚未执行
         Running  = 1, ///< 回调正在执行 (不会被取消强行中断)
@@ -84,12 +84,12 @@ struct PluginxxDriver : std::enable_shared_from_this<PluginxxDriver> {
         return driver;
     }
 
-    /// 按地址校验并取消请求 (**任意线程可调用**; 无效/已收束句柄安全忽略)。
+    /// 按地址校验并取消请求 (**任意线程可调用**; 无效/已结束句柄安全忽略)。
     ///
     /// 为什么不能直接解引用: `cancel_driver` 的 ABI 形态不含 host 参数, 主程序无法
     /// 从实例反查合法句柄, 因此用一个**进程级地址注册表**统一处理 —— 先按地址查表,
     /// 命中才经 weak_ptr 升级为强引用并调用 cancel; 未命中 (伪造/过期指针) 只记录
-    /// 日志, 绝不解引用。表内只存 weak_ptr 且请求收束时按地址摘除, 因此内存有界,
+    /// 日志, 绝不解引用。表内只存 weak_ptr 且请求结束时按地址移除, 因此内存有界,
     /// 也不存在"表项持有最后一个强引用导致自毁"的风险。
     static bool cancelByHandle(PluginxxDriver* driver) noexcept {
         if (!driver) {
@@ -135,7 +135,7 @@ struct PluginxxDriver : std::enable_shared_from_this<PluginxxDriver> {
     /// 异步排队本次驱动 (**任意线程可调用**; 恒异步, 永不内联)。
     ///
     /// - `return`: true = 已成功入队; false = 入队失败 (runtime 无 executor 或已
-    ///   停止), 此时请求已经收束 (lease 已释放), 调用方必须按申请失败处理: 把
+    ///   停止), 此时请求已经结束 (lease 已释放), 调用方必须按申请失败处理: 把
     ///   受影响的操作以失败/取消终结, 不得静默丢弃。
     bool schedule() noexcept {
         if (!runtime_) {
@@ -154,7 +154,7 @@ struct PluginxxDriver : std::enable_shared_from_this<PluginxxDriver> {
                 "Plugin driver `{}` could not be queued: runtime plugin executor unavailable",
                 label_
             );
-            // 入队失败等价于"主程序不再提供驱动": 立刻收束请求 (释放 lease)。
+            // 入队失败等价于"主程序不再提供驱动": 立刻结束请求 (释放 lease)。
             uint32_t expected = kIdle;
             if (state_.compare_exchange_strong(
                     expected,
@@ -169,7 +169,7 @@ struct PluginxxDriver : std::enable_shared_from_this<PluginxxDriver> {
 
     /// 取消尚未执行的请求 (**幂等、非阻塞**; 任意线程可调用)。
     /// - 尚未执行: 之后不再执行回调, 立刻释放 lease;
-    /// - 正在执行: 不强行中断 (调用方需靠 root 收束协议收尾), 回调返回后收束;
+    /// - 正在执行: 不强行中断 (调用方需靠 root 结束流程收尾), 回调返回后结束;
     /// - 已结束: 空操作。
     void cancel() noexcept {
         uint32_t expected = kIdle;
@@ -223,7 +223,7 @@ private:
         }
     }
 
-    /// 收束 (释放 lease + 摘除句柄登记); 只由胜出的状态迁移调用一次。
+    /// 结束 (释放 lease + 移除句柄登记); 只由胜出的状态迁移调用一次。
     void release() noexcept {
         lease_.reset();
         unregisterHandle(this);

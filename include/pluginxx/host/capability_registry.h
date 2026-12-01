@@ -190,7 +190,7 @@ public:
     );
 
     /// 兼容入口: 注销该插件在这个 id 上的全部行 (含 before / after)
-    /// - 槽位没有行之后: 插件声明的删掉, 应用声明的保留 (声明是权威来源)
+    /// - 插槽没有行之后: 插件声明的删掉, 应用声明的保留 (声明是权威来源)
     bool unregisterCapability(std::string_view name, std::string_view provider);
 
     /// 移除某个插件的全部实现行 (实例卸载/禁用); 返回移除的行数
@@ -208,7 +208,7 @@ public:
     /// 全部已声明的 id (字典序)
     std::vector<std::string> names() const;
 
-    /// 槽位 (没有声明返回 nullptr)
+    /// 插槽 (没有声明返回 nullptr)
     const CapabilitySlot* slot(std::string_view id) const;
 
     /// 某阶段的行, 按 (priority, 登记顺序) 升序; `after` 阶段由执行方倒序

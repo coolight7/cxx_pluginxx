@@ -1,6 +1,6 @@
 # cxx_pluginxx
 
-插件框架 (纯 C ABI 契约 + 通用接口表 + 插件运行时 + 插件 SDK 核心)。
+插件框架 (纯 C ABI 约定 + 通用接口表 + 插件运行时 + 插件 SDK 核心)。
 
 ## 定位
 
@@ -12,7 +12,7 @@
 - **依赖**: `cxx_utilxx_base` (取消令牌/日志/JSON)、fmt、Boost (仅头文件, 不链接 Boost 编译库)
   —— **禁止**依赖 OpenSSL / SQLite 等重依赖与任何主程序业务头文件
 
-## 跨边界 C ABI (不可变契约)
+## 跨边界 C ABI (不可变约定)
 
 - 符号名: `<主程序前缀>_plugin_agent_get_info/create/start/stop/destroy`、
   `<主程序前缀>_plugin_client_*` —— 前缀由主程序定义, 不属于插件框架
@@ -43,14 +43,14 @@
 
 ```
 include/pluginxx/
-  api/    abi.h    纯 C ABI 契约 (导出宏/调用约定/版本/对齐/StringView/String/
+  api/    abi.h    纯 C ABI 约定 (导出宏/调用约定/版本/对齐/StringView/String/
                    Info/统一操作原语/事件订阅前向声明/主程序 vtable/入口符号名/
                    内置合并描述) —— 与主程序业务无关
           app.h    应用名与应用命名空间下的标识: PLUGINXX_APP_NAME /
                    PLUGINXX_APP_ID(name) / pluginxx::appIdPrefix()
           tables.h 9 张通用接口表 (log/json/config/plugins/broadcasts/capabilities/
                    scheduler/tasks/cancel); 网络表在 net.h (plugin_net)
-          ui.h     声明式界面表 <应用名>.ui (声明项 / 内容生成 / 槽位)
+          ui.h     声明式界面表 <应用名>.ui (声明项 / 内容生成 / 插槽)
           kinds.h  形态表 <应用名>.kind (插件清单里的 kind 由形态运行器登记)
           result.h / async_reply.h / entry.h / iface_meta.h / broadcast_handle.h
                    操作结果、异步应答、入口符号、接口元信息、广播句柄
@@ -66,13 +66,13 @@ include/pluginxx/
           broadcast_registry.h (广播注册表: 频道声明 + 缓存 + 发布权限 + 订阅限频 + 流结束)、
           capability_chain.h (阶段链顺序 + JSON 补丁合并)、
           kind_registry.h (形态注册表: 清单 kind → 运行器校验/加载/卸载)、
-          ui_slots.h (界面槽位表与形态)、ui_content.h (内容注册表 + 缓存 + 变量绑定)、
+          ui_slots.h (界面插槽表与形态)、ui_content.h (内容注册表 + 缓存 + 变量绑定)、
           manifest_targets.h (多目标清单解析: os / arch 标签),
           ffi_bridge.h (主程序与框架之间的边界件: EventQueue / RequestRegistry / 跨堆字符串),
           domain_services.h (业务数据入口 DomainServices: 通用表需要主程序数据的入口)、
           host_core.h (框架核心 PluginHostCore<InstanceT>: 通用表状态与方法实现)、
           tables_impl.h (通用表与形态表的 vtable 入口 + queryGenericPluginIface<I,M>)、
-          lifecycle.h (框架生命周期骨架 PluginHostLifecycle<InstanceT>: 加载/启停/
+          lifecycle.h (框架生命周期处理 PluginHostLifecycle<InstanceT>: 加载/启停/
                    禁用启用/卸载/级联依赖; 主程序经少量扩展点注入业务动作)
 src/      对应实现 (version.cpp / loader.cpp / manifest.cpp / capability_registry.cpp /
           api_abi_check.c C 兼容与对齐校验)
@@ -99,7 +99,7 @@ protected:
     std::shared_ptr<pluginxx::PluginHostLifecycle<MyInstance>> selfRef() override;
     std::shared_ptr<MyInstance> createInstance(std::string name) override;
     const PluginxxHostVtable*    hostVtable() override;
-    // 生命周期扩展点 (可选): 业务注册摘除与清空 / 清单资源应用与释放 / 启停状态通知 /
+    // 生命周期扩展点 (可选): 业务注册移除与清空 / 清单资源应用与释放 / 启停状态通知 /
     // 加载卸载收尾 / 卸载级联定义 / 日志前缀
     void detachDomainRegistrations(MyInstance* inst) override;
 };
@@ -107,9 +107,9 @@ protected:
 
 - **通用表 (定义与实现都在本库)**: log / json / config / plugins / broadcasts / scheduler /
   tasks / cancel / capabilities —— 主程序经 `DomainServices` 提供业务数据；界面 (`<应用名>.ui`)
-  与形态 (`<应用名>.kind`) 两张表也在这里定义，槽位、变量与形态注册由主程序接
+  与形态 (`<应用名>.kind`) 两张表也在这里定义，插槽、变量与形态注册由主程序接
   (它们是项目数据，见 `cxx_pluginxx_ui`);
-- **生命周期骨架 (在本库)**: 动态库加载与入口校验、create/start 事务、启用与禁用级联、
+- **生命周期框架 (在本库)**: 动态库加载与入口校验、create/start 事务、启用与禁用级联、
   stop 事务补齐、inflight 归零等待、destroy 与动态库卸载、失败回滚、关闭超时重试；
   主程序只提供少量扩展点 (见上)，因此新接入的主程序不必重写这套纪律；
 - **业务表 (主程序自己实现)**: 各主程序按自身业务定义 (agent 侧如工具/权限/回调/会话/
@@ -121,7 +121,7 @@ protected:
 > `kit/` (插件 SDK 通用部分 + 边界守卫)、
 > `runtime/` (实例状态机/执行 lease/协程驱动/Operation 驱动器/管理器基类)、
 > `host/` (加载/清单/ABI 辅助/能力注册表/事件后端/业务数据入口/框架核心/通用表入口/
-> 生命周期骨架/形态注册表/界面槽位与内容/多目标清单/FFI 边界件)。主程序侧的用法: 用一份自己的 umbrella 头文件包含它们, 再补上各自的
+> 生命周期框架/形态注册表/界面插槽与内容/多目标清单/FFI 边界件)。主程序侧的用法: 用一份自己的 umbrella 头文件包含它们, 再补上各自的
 > 业务 helper (工具/回调/图节点/权限/client UI 等)。
 > 主程序管理器 (agent 侧与 client 侧各一份) 都接入 `PluginHostLifecycle`; 若某端的
 > "加载"步骤有本端特有语义 (例如 dlopen 卸载到内部线程池、接口协商限制、双端入口探测),
@@ -136,16 +136,16 @@ protected:
 
 ## 共用层 (两个项目共用这里的实现)
 
-`agentxx` 与 `musicxx` 共用下面这几层，渲染方式、槽位与变量各写各的：
+`agentxx` 与 `musicxx` 共用下面这几层，渲染方式、插槽与变量各写各的：
 
 | 层 | 头文件 / 实现 | 主程序要写的部分 |
 |---|---|---|
-| 声明式界面 | `api/ui.h` + `host/ui_slots.h` + `host/ui_content.h` | 槽位表（含插件自建槽位）、变量来源、把内容 JSON 画出来；描述层的解析与降级在 `cxx_pluginxx_ui`（Dart 侧有同名运行时） |
+| 声明式界面 | `api/ui.h` + `host/ui_slots.h` + `host/ui_content.h` | 插槽表（含插件自建插槽）、变量来源、把内容 JSON 画出来；描述层的解析与降级在 `cxx_pluginxx_ui`（Dart 侧有同名运行时） |
 | 形态注册表 | `api/kinds.h` + `host/kind_registry.h` | 每种形态的运行器（校验 / 加载 / 卸载）；内置只有 `native` |
 | 多目标清单 | `host/manifest_targets.h` | 清单里的目标分支按 `(os, arch)` 选；打包脚本可以用同一份解析 |
 | FFI 边界 | `host/ffi_bridge.h` | 唤醒方式、请求超时与取消策略；op 分发不在库里 |
 
-界面契约里冻结的字段（块树、槽位 id、变量 id）写在 `cxx_pluginxx_ui` 的 schema 与 `README.md`；
+界面约定里冻结的字段（块树、插槽 id、变量 id）写在 `cxx_pluginxx_ui` 的 schema 与 `README.md`；
 改它们等于改插件作者看到的写法，要两个项目、示例插件与作者文档一起改。
 
 ## 构建与使用

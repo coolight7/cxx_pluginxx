@@ -1,4 +1,4 @@
-/// pluginxx 框架生命周期骨架 (加载 / 启停 / 禁用启用 / 卸载 / 级联依赖)
+/// pluginxx 框架生命周期框架 (加载 / 启停 / 禁用启用 / 卸载 / 级联依赖)
 ///
 /// 定位: 把"与主程序业务无关"的生命周期逻辑从各主程序的管理器里统一到一处 ——
 /// 动态库加载与入口符号校验、create/start 事务、启用与禁用级联、stop 事务补齐、
@@ -7,7 +7,7 @@
 /// 三层结构:
 /// - [PluginHostCore] (host_core.h): 通用表 (log/json/config/plugins/events/
 ///   scheduler/coroutine_runtime/tasks/cancel/capabilities) 的状态与方法实现;
-/// - 本类的 [PluginHostLifecycle]: 在框架核心之上补齐上面那套生命周期骨架;
+/// - 本类的 [PluginHostLifecycle]: 在框架核心之上补齐上面那套生命周期框架;
 /// - 主程序: 业务表 + 业务注册 + 业务数据。
 ///
 /// 主程序用法:
@@ -73,7 +73,7 @@ struct PluginLoadOptions {
     std::string configPath;
 };
 
-/// 框架生命周期骨架: 加载 / 启停 / 禁用启用 / 卸载 / 级联依赖
+/// 框架生命周期框架: 加载 / 启停 / 禁用启用 / 卸载 / 级联依赖
 ///
 /// - `InstanceT` 须继承 [PluginInstanceBase], 且由主程序经 [createInstance] 构造;
 /// - 主程序业务动作经"主程序扩展点"(纯虚函数与可选覆写)注入, 见各类说明;
@@ -171,7 +171,7 @@ public:
             );
             co_return nullptr;
         }
-        // stop / destroy 也是必备入口: 缺任一说明插件未按当前契约导出, 拒绝加载。
+        // stop / destroy 也是必备入口: 缺任一说明插件未按当前约定导出, 拒绝加载。
         if (!stopFn || !destroyFn) {
             NativeLoader::close(dl);
             XX_LOGE(
@@ -618,7 +618,7 @@ public:
         co_return co_await loadNativeAsync(path, options, allowMissingEntry);
     }
 
-    /// 卸载插件 (按名; 协程): 级联卸载依赖者 → 摘除注册 → 补齐 stop →
+    /// 卸载插件 (按名; 协程): 级联卸载依赖者 → 移除注册 → 补齐 stop →
     /// 等 inflight 归零 → destroy/dlclose → 移出实例表。
     /// - `timeout` 是本次卸载的等待上限 (与级联的各实例共享同一截止时刻);
     /// - 超时返回 false 且实例保留 (状态 CloseFailed), 可再次调用重试。
@@ -664,7 +664,7 @@ public:
         // 清空实例表，否则最后一个 lease 释放后将失去可重试的关闭入口。
     }
 
-    /// 禁用插件 (级联禁用依赖者; 摘除注册; 等 stop 事务真的走完)
+    /// 禁用插件 (级联禁用依赖者; 移除注册; 等 stop 事务真的走完)
     /// - `return`: true = 已处于禁用态且事务完成 (含“本来就没启用”);
     ///   false = 实例不存在 / 已在关闭 / stop 事务报错
     asio::awaitable<bool> disable(std::string_view name) {
@@ -677,7 +677,7 @@ public:
         co_return co_await enableImpl(name, /*userInitiated=*/true);
     }
 
-    /// 摘除实例在主程序侧的**全部**注册 (通用登记 + 业务注册 + 实例专属资源所有权),
+    /// 移除实例在主程序侧的**全部**注册 (通用登记 + 业务注册 + 实例专属资源所有权),
     /// 但保留实例内的注册记录 (启用时由 start 事务重新声明)。
     void detachInstanceRegistrations(InstanceT* inst) {
         if (!inst) {
@@ -687,7 +687,7 @@ public:
         detachDomainOwnedResources(inst);
     }
 
-    /// 摘除实例的注册 (通用部分) 并回调主程序摘除业务注册
+    /// 移除实例的注册 (通用部分) 并回调主程序移除业务注册
     ///
     /// - 通用部分: 取消未终结的 Operation、撤销事件订阅、撤销能力声明;
     /// - 业务部分经 [detachDomainRegistrations] 交给主程序 (工具/权限/回调/图/提示词等)。
@@ -719,7 +719,7 @@ public:
     /// 清空"由插件 start 事务重新声明"的注册记录 (工具/权限/回调/图/能力/订阅)。
     /// stop 成功后调用，避免下次 start 在旧记录上重复累积。
     ///
-    /// **句柄本体 (`subscriptionHandles`) 不在这里清**: 它的契约是"随实例析构释放" ——
+    /// **句柄本体 (`subscriptionHandles`) 不在这里清**: 它的约定是"随实例析构释放" ——
     /// 插件可能在自己线程上停下之后才对这些裸指针调 `unsubscribe_broadcast`;
     /// 把这些对象提前释放会让那次调用变成 use-after-free。已撤销的句柄只剩
     /// `alive == false`, 再传进来是按幂等空操作处理。
@@ -934,18 +934,18 @@ protected:
     /// - 派生类可以覆写成线程池投递: 插件加载与 `create` 里的读盘/建索引因此不再占用
     ///   主程序 IO 线程 (客户端插件管理器一直是这样做的);
     /// - `fn` 只做本地构造: **不得**调用主程序接口表 —— 它跑在别的线程上, 且此刻实例
-    ///   还没进入可用状态 (注册属于 `start`, 那是通知契约)。
+    ///   还没进入可用状态 (注册属于 `start`, 那是通知约定)。
     virtual asio::awaitable<std::string> runLoaderTask(std::function<std::string()> fn) {
         co_return fn();
     }
 
-    /// 摘除实例的**业务**注册 (工具/权限/回调/图节点/提示词贡献 等)
-    /// - 调用时机: 禁用与卸载; 只摘除主程序侧生效的注册, 保留实例内的注册记录
+    /// 移除实例的**业务**注册 (工具/权限/回调/图节点/提示词贡献 等)
+    /// - 调用时机: 禁用与卸载; 只移除主程序侧生效的注册, 保留实例内的注册记录
     virtual void detachDomainRegistrations(InstanceT* inst) {
         (void)inst;
     }
 
-    /// 摘除实例专属资源的所有权 (中间件句柄/清单资源所有权 等)
+    /// 移除实例专属资源的所有权 (中间件句柄/清单资源所有权 等)
     /// - 调用时机: 禁用与卸载 (在 [detachDomainRegistrations] 之后)
     virtual void detachDomainOwnedResources(InstanceT* inst) {
         (void)inst;
@@ -977,10 +977,10 @@ protected:
 
     /// 禁用事务完成后的主程序补充动作 (可选覆写)
     ///
-    /// - 调用时机: 骨架已摘除该实例的全部注册、stop 事务已完成 (或无需 stop);
+    /// - 调用时机: 框架已移除该实例的全部注册、stop 事务已完成 (或无需 stop);
     /// - 需要"禁用时跟着拆掉某个作用域"的主程序在这里做 (如拆掉插件挂载, 让插件的
     ///   unmount 回调释放 per-agent 状态);
-    /// - 在管理器 io executor 上执行, 可以长时间等待, 但异常会被骨架记录并忽略。
+    /// - 在管理器 io executor 上执行, 可以长时间等待, 但异常会被框架记录并忽略。
     virtual asio::awaitable<void> onInstanceDisabledAsync(const InstancePtr& inst) {
         (void)inst;
         co_return;
@@ -988,11 +988,11 @@ protected:
 
     /// 卸载事务开始后的主程序补充动作 (可选覆写)
     ///
-    /// - 调用时机: 骨架已摘除该实例的全部注册、插件 stop 与 destroy **之前**
+    /// - 调用时机: 框架已移除该实例的全部注册、插件 stop 与 destroy **之前**
     ///   (实例处于"关闭中", 生命周期操作仍可执行, 业务操作已被拒);
     /// - 不覆写的话挂载记录会留到挂载析构 (日志会出现"仍有实例未拆挂载", 之后
     ///   再拆时实例已 Closed, 插件 unmount 只能报 `provider is closing`);
-    /// - 在管理器 io executor 上执行, 异常会被骨架记录并忽略。
+    /// - 在管理器 io executor 上执行, 异常会被框架记录并忽略。
     virtual asio::awaitable<void> onInstanceUnloadingAsync(const InstancePtr& inst) {
         (void)inst;
         co_return;
@@ -1014,7 +1014,7 @@ protected:
         (void)inst;
     }
 
-    /// 实例即将从插件表摘除 (卸载收尾) 的主程序收尾
+    /// 实例即将从插件表移除 (卸载收尾) 的主程序收尾
     virtual void onInstanceUnloaded(InstanceT& inst) {
         (void)inst;
     }
@@ -1118,7 +1118,7 @@ protected:
         this->releasePluginName(inst->name);
     }
 
-    /// 加载失败 / create 失败的统一回滚: 摘除主程序侧注册 → 释放资源 → 销毁插件上下文
+    /// 加载失败 / create 失败的统一回滚: 移除主程序侧注册 → 释放资源 → 销毁插件上下文
     /// → 移出插件表 → 释放名称预占 → (按需) 在工作线程关闭动态库。
     asio::awaitable<void> rollbackLoadAsync(const InstancePtr& inst, bool closeHandle) {
         if (!inst) {
@@ -1430,7 +1430,7 @@ protected:
             co_return false;
         }
         if (inst->unloadRequested) {
-            // 同步 shutdownAll 可能已经摘除注册并登记了 idle cleanup；
+            // 同步 shutdownAll 可能已经移除注册并登记了 idle cleanup；
             // 在 executor 仍运行时允许 shutdownAsync 接管这次关闭。
             if (!inst->lifetime || !inst->lifetime->closeRequested()) {
                 co_return false;

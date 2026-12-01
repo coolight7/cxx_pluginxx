@@ -84,7 +84,7 @@ struct PluginInstanceBase {
     /// 内置插件 (合并编译进主程序二进制) 的 destroy 入口; 动态库插件为 nullptr
     /// (此时 destroy 由 [destroyPlugin] 经 [pluginDestroySymbol] 向动态库查找)
     PluginxxDestroyFn builtinUnload = nullptr;
-    /// 是否启用 (禁用: 注册摘除/命令停用)
+    /// 是否启用 (禁用: 注册移除/命令停用)
     ///
     /// 原子: 由 IO 线程写入, 插件线程受理操作 (`sleep`/`offload`/`register_task`/
     /// 能力调用) 时要读它判"还能不能起新动作"。
@@ -128,7 +128,7 @@ struct PluginInstanceBase {
     /// 关闭动态库句柄, 释放主程序对插件文件的占用。
     ///
     /// **只能在插件代码不会再执行时调用**: stop 事务已完成、活动 lease 已归零、
-    /// 实例也已从插件表摘除。Windows 上没关掉的句柄会一直映射着插件文件, 插件目录
+    /// 实例也已从插件表移除。Windows 上没关掉的句柄会一直映射着插件文件, 插件目录
     /// 删不掉、库文件也换不掉 (表现为"拒绝访问"), 卸载与插件更新都做不下去。
     ///
     /// 内置插件没有句柄 ([dlHandle] 为空), 调用是空操作; 重复调用同样安全。
@@ -179,12 +179,12 @@ struct PluginInstanceBase {
     /// 为什么需要这张表:
     /// - 插件桥接持有主程序发放的**裸指针**句柄, 它的有效性必须由主程序保证: 主程序
     ///   只把指针当**查表键**使用, 命中才解引用 (`shared_ptr` 保活), 因此即使
-    ///   插件违约传入已收束/无效的句柄, 主程序也只是安全地忽略, 不会解引用悬垂内存;
+    ///   插件违约传入已结束/无效的句柄, 主程序也只是安全地忽略, 不会解引用悬垂内存;
     /// - 关闭超时需要"最后防线": 插件自身没能撤销的排队请求会一直持有实例 lease,
     ///   必须由主程序撤销 (见 [cancelPendingDrivers])。
     ///
-    /// 内存有界: 只保留**未收束**请求 + 最近 [kFinishedDriverRetention] 张已收束
-    /// 请求 (墓碑)。墓碑窗口保证"刚收束就取消"这类迟到 cancel 能按地址命中并
+    /// 内存有界: 只保留**未结束**请求 + 最近 [kFinishedDriverRetention] 张已结束
+    /// 请求 (墓碑)。墓碑窗口保证"刚结束就取消"这类迟到 cancel 能按地址命中并
     /// 观察终态, 而不会命中"地址刚被回收给新请求"的旧句柄; 每次登记新请求时清理
     /// 超出窗口的墓碑, 因此长期运行不会无限增长。
     ///
@@ -206,8 +206,8 @@ struct PluginInstanceBase {
     }
 
     /// 按地址取消一次请求 (**任意线程可调用; 幂等**)。
-    /// - `return`: true = 命中了登记表 (无论请求是否已收束, 都会调一次 cancel())
-    /// - 未命中表示该句柄不属于本实例的有效窗口 (已收束且墓碑已过期, 或无效句柄):
+    /// - `return`: true = 命中了登记表 (无论请求是否已结束, 都会调一次 cancel())
+    /// - 未命中表示该句柄不属于本实例的有效窗口 (已结束且墓碑已过期, 或无效句柄):
     ///   安全忽略并记日志, 绝不解引用。
     bool cancelDriver(const ::PluginxxDriver* driver) noexcept {
         if (!driver) {
@@ -227,7 +227,7 @@ struct PluginInstanceBase {
             XX_LOGW("Late plugin driver cancellation ignored (handle is not registered)");
             return false;
         }
-        // 在锁外调用: cancel 可能触发请求收束后的收尾, 不能持表锁进入。
+        // 在锁外调用: cancel 可能触发请求结束后的收尾, 不能持表锁进入。
         target->cancel();
         return true;
     }
@@ -235,7 +235,7 @@ struct PluginInstanceBase {
     /// 取消该实例全部**尚未开始**的请求 (关闭超时/最终收尾的安全网)。
     ///
     /// 正常关闭**不依赖**这里: 插件桥接在实例上下文销毁时自行 `cancel_driver`,
-    /// 且 root 的取消收束依赖驱动继续流动 (见 plugin_driver.h 文件头)。主程序只在
+    /// 且 root 的取消收尾依赖驱动继续流动 (见 plugin_driver.h 文件头)。主程序只在
     /// 已判定实例关闭失败 (关闭超时、lease 未归零) 时调用它, 避免 lease 永久残留。
     ///
     /// - `return`: 本次实际取消的请求数量 (0 表示没有排队中的请求)
@@ -256,7 +256,7 @@ struct PluginInstanceBase {
         return pending.size();
     }
 
-    /// 尚未收束 (排队或执行中) 的请求数量, 供诊断与测试观察。
+    /// 尚未结束 (排队或执行中) 的请求数量, 供诊断与测试观察。
     size_t activeDriverCount() const noexcept {
         std::lock_guard lock(driversMutex);
         size_t          count = 0;
@@ -270,7 +270,7 @@ struct PluginInstanceBase {
 
 private:
 
-    /// 从最旧一端清理已收束请求, 只保留最近 [kFinishedDriverRetention] 张作为墓碑。
+    /// 从最旧一端清理已结束请求, 只保留最近 [kFinishedDriverRetention] 张作为墓碑。
     /// 调用方须持有 [driversMutex]。
     void pruneFinishedDriversLocked() {
         size_t finished = 0;
@@ -282,7 +282,7 @@ private:
         while (finished > kFinishedDriverRetention && !drivers.empty()) {
             const auto& oldest = drivers.front();
             if (oldest && !oldest->finished()) {
-                // 未收束请求仍在排队/执行: 不能丢弃 (它持有实例 lease), 也不能
+                // 未结束请求仍在排队/执行: 不能丢弃 (它持有实例 lease), 也不能
                 // 越过它去回收后面的墓碑 (保持时间顺序, 避免误回收窗口内的句柄)。
                 return;
             }

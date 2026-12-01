@@ -45,7 +45,7 @@
 namespace pluginxx {
 namespace detail {
 
-/// 注册/写入类入口的公共骨架: 解析 host 上下文 → 把业务逻辑投递到 IO 线程执行。
+/// 注册/写入类入口的公共封装: 解析 host 上下文 → 把业务逻辑投递到 IO 线程执行。
 ///
 /// - 参数视图只在本次调用内有效, 因此闭包必须按值捕获自己需要的拷贝;
 /// - `fn` 的入参是实例与管理器 (投递期间由 `keep` 保活, 含 admission lease);
@@ -68,7 +68,7 @@ int32_t onInstanceIo(const PluginxxHost* host, Fn&& fn) {
     });
 }
 
-/// 只读查询类入口的公共骨架 (允许关闭中查询):
+/// 只读查询类入口的公共封装 (允许关闭中查询):
 /// 在 IO 线程取字符串结果 → 经 host->alloc 写入 `out`; 结果为空按失败返回 -1。
 template<typename InstanceT, typename ManagerT, typename Fn>
 int32_t queryStringIo(const PluginxxHost* host, PluginxxString* out, Fn&& fn) {
@@ -96,7 +96,7 @@ int32_t queryStringIo(const PluginxxHost* host, PluginxxString* out, Fn&& fn) {
     });
 }
 
-/// 异步表调用的公共骨架 (与主程序业务表同一套契约, 见 pluginxx/host/table_op.h)
+/// 异步表调用的公共封装 (与主程序业务表同一套约定, 见 pluginxx/host/table_op.h)
 ///
 /// - 返回非 NULL = 已受理 (结果经 `cb` 恰好一次在 IO 线程交回); 返回 NULL = 未受理
 ///   (参数形状错 / 实例不可用), 原因写 `error_out`;
@@ -1083,11 +1083,11 @@ struct GenericTableEntries {
     ///
     /// 语义见 pluginxx/api/tables.h 的接口表声明与 runtime/driver.h 的实现说明:
     /// - admission 采用 `allowClosing=true` 的 lifecycle lease: 实例进入 Closing
-    ///   后仍必须允许驱动, 否则"取消全部 Operation → 插件收束 root"会因为拿不到
+    ///   后仍必须允许驱动, 否则"取消全部 Operation → 插件结束 root"会因为拿不到
     ///   驱动而永远无法跑完;
     /// - Disabled/Closed 拒绝 (lease 获取失败);
     /// - 入队失败 (IO executor 不可用/已停止) 返回 NULL, 调用方必须把受影响的操作
-    ///   以失败终结, 并且请求此时已经收束 (不会泄漏 lease)。
+    ///   以失败终结, 并且请求此时已经结束 (不会泄漏 lease)。
     static PluginxxDriver* PLUGINXX_CALL requestDriverEntry(
         const PluginxxHost*   host,
         PluginxxDriveOnceFn   drive_once,

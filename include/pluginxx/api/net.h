@@ -18,7 +18,7 @@
 /// |---|---|---|---|
 /// | `http.request` | 完成回调 (受理 JSON) + 事件 | url, method?, headers?, body?, bodyBase64?, json?, timeoutMs?, maxBytes?, followRedirects?, maxRedirects? | 结果 `http.response` |
 /// | `http.fetch` | 完成回调 (最终结果) | 同 `http.request` | 只拿最终结果, 不收中间事件 |
-/// | `http.download` | 完成回调 (最终结果) | 同 `http.request` | 落盘到插件数据目录, 带进度事件 |
+/// | `http.download` | 完成回调 (最终结果) | 同 `http.request` | 写入到插件数据目录, 带进度事件 |
 /// | `http.cancel` | 完成回调 (立即) | requestId | 取消进行中的请求 |
 /// | `http.serve` / `http.route` / `http.unroute` / `http.stop` / `http.info` | 完成回调 (立即) | id?, host?, port?, path?, ... | `http.listening` / `http.request` |
 /// | `http.respond` | 完成回调 (立即) | requestId, status?, headers?, body?, bodyBase64?, contentType? | 回答一条 `http.request` |
@@ -57,7 +57,7 @@ extern "C" {
 
 #define PLUGINXX_IFACE_NET PLUGINXX_TABLE_ID("plugin_net")
 /// v1: 同步 call / 异步 call_async / cancel
-/// v2: `call_async` 删掉, `call` 本身改成异步操作契约 (`request_id` 变成出参, 结果经
+/// v2: `call_async` 删掉, `call` 本身改成异步操作约定 (`request_id` 变成出参, 结果经
 ///     完成回调交回); `cancel` 不变 (投递即返回, 没有结果)。基线随本次布局变化重置
 #define PLUGINXX_IFACE_NET_VERSION     2
 #define PLUGINXX_IFACE_NET_MIN_VERSION 2

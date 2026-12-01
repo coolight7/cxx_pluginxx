@@ -1,7 +1,7 @@
 /// 插件网络能力的操作名 (C++ 常量)
 ///
 /// 这些字符串就是 [`pluginxx/api/net.h`](../api/net.h) 里 `call` / `call_async` 的 `op`
-/// 参数, 表契约本身只认字符串 —— 本头只是给 C++ 使用方一份拼写正确的常量, 不参与 ABI。
+/// 参数, 表约定本身只认字符串 —— 本头只是给 C++ 使用方一份拼写正确的常量, 不参与 ABI。
 ///
 /// 约定: 同步操作的结果 JSON 里带 `ok`; `http.request` 可以"同步受理 + 听事件",
 /// 也可以走 `call_async` 拿完成回调; `http.fetch` / `http.download` 是同一个 HTTP 实现的

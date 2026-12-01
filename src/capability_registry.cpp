@@ -390,7 +390,7 @@ bool CapabilityRegistry::unregisterCapability(std::string_view name, std::string
     if (before == slot.rows.size()) {
         return false;
     }
-    // 插件声明的槽位没有实现行之后就没有意义了; 应用声明的槽位保留 (声明是权威来源)
+    // 插件声明的插槽没有实现行之后就没有意义了; 应用声明的插槽保留 (声明是权威来源)
     if (slot.rows.empty() && !slot.decl.isAppDeclaration()) {
         caps_.erase(it);
         return true;

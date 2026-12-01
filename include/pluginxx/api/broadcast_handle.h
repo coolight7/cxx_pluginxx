@@ -3,7 +3,7 @@
 ///
 /// 定位: 广播订阅句柄与"完成回调 `payload` 文本"之间的转换 (C++ 侧工具, header-only)。
 ///
-/// 订阅走异步操作契约 (`subscribe_broadcast` / `subscribe_broadcast_ex`), 句柄只能经
+/// 订阅走异步操作约定 (`subscribe_broadcast` / `subscribe_broadcast_ex`), 句柄只能经
 /// 完成回调的 `payload` 交回。句柄本身由实例的订阅表保活到实例析构, 因此进程内传地址的
 /// 十进制文本即可: 主程序用 [pluginxxSubscriptionToText] 生成, 插件侧原样转回
 /// [pluginxxSubscriptionFromText] 再交给 `unsubscribe_broadcast`。

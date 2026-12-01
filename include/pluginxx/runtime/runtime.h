@@ -463,7 +463,7 @@ struct PluginRuntime {
     /// 插件回调的耗时统计
     PluginCallbackStats callbackStats{};
     /// 正常路径只在 IO 线程访问；executor 停止后，完成线程仍可能需要
-    /// 收束一个已接受 Operation，因此为这条故障路径提供最小互斥保护。
+    /// 结束一个已接受 Operation，因此为这条故障路径提供最小互斥保护。
     mutable std::mutex                          operationsMutex;
     std::map<uint64_t, std::shared_ptr<OpCore>> operations;
     /// 操作编号 (任意线程分配: 受理已经前移到调用线程)
@@ -589,7 +589,7 @@ inline void bindPluginExecutor(
     }
 }
 
-/// 待重放队列的选择 (两条队列的登记/摘除逻辑完全对称, 只差落哪个成员)
+/// 待重放队列的选择 (两条队列的登记/移除逻辑完全对称, 只差落哪个成员)
 enum class RuntimeQueue : uint8_t {
     Io,
     Plugin,

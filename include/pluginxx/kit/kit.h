@@ -77,7 +77,7 @@ using JsonView = utilxx_base::JsonView;
 /* ==================== C++ 字符串/接口便捷工具 (非 ABI) ====================
  *
  * `pluginxx/api/abi.h` 为纯 C ABI
- * (跨边界契约), 其结构体在 C++ 下仅带最小便捷成员
+ * (跨边界约定), 其结构体在 C++ 下仅带最小便捷成员
  * (构造/empty, 不改变布局)。面向主程序/插件 C++ 源码的字符串与接口操作集中
  * 在本命名空间:
  * - PluginStringView: 字符串视图便捷工具 (纯静态函数集合, 不持有状态;
@@ -579,7 +579,7 @@ inline auto ctxGuardLogger(Ctx* ctx) noexcept {
     };
 }
 
-/// 文本 → JSON 字符串字面量 (含首尾双引号), 供手工拼装 JSON 文本的插件使用
+/// 文本 → JSON 字符串字面量 (含首尾双引号), 供手工拼接 JSON 文本的插件使用
 ///
 /// - 优先经主程序 `json_escape` 接口转义 (正确处理引号/反斜杠/控制字符/非 ASCII);
 ///   接口缺失或调用失败时回退为本地转义 (转义 `"` `\` 与 ASCII 控制字符, 其余原样),
@@ -959,7 +959,7 @@ public:
     }
 
     /// 立即结束已排定的退避 (取消退避定时器, 让下一次驱动马上到来)。
-    /// 用于 `execute_cancel`: 插件不必等满一个退避时间片就能看到取消并收束根。
+    /// 用于 `execute_cancel`: 插件不必等满一个退避时间片就能看到取消并结束根。
     void kickPumpWait() noexcept {
         PluginxxOperatorHandle* waitOp = nullptr;
         {
@@ -1013,7 +1013,7 @@ public:
 
     /// 停止接入 (stop/destroy 路径):
     /// - 拒绝新的 wake 与请求申请;
-    /// - 取消**尚未开始**的请求 (正在执行的回调不打断, 由插件自己的 root 收束协议收尾);
+    /// - 取消**尚未开始**的请求 (正在执行的回调不打断, 由插件自己的 root 结束流程收尾);
     /// - 停止本地 reactor 并释放 work guard: 之后即便有迟到请求也不会再执行插件代码;
     /// - 活跃根统一终结为失败 (主程序不会再有驱动来推进它们); 本地排队的 continuation
     ///   随桥析构释放 (asio 协程帧由本地 reactor 释放)。
@@ -1137,7 +1137,7 @@ private:
         {
             std::lock_guard lock(mutex_);
             // 该请求仍归本轮所有 (回调尚未处理它) 时才记录句柄; 否则说明回调已经
-            // 跑完 (或实例已停止): 此时请求已收束, 取消是幂等空操作。
+            // 跑完 (或实例已停止): 此时请求已结束, 取消是幂等空操作。
             if (pendingEpoch_ == epoch && driverQueued_ && !stopping_) {
                 driver_ = ticket;
             } else {
@@ -1168,7 +1168,7 @@ private:
         {
             std::lock_guard lock(mutex_);
             if (stopping_) {
-                // 停止后到达的迟到请求: 不执行任何插件代码 (请求由主程序自行收束)。
+                // 停止后到达的迟到请求: 不执行任何插件代码 (请求由主程序自行结束)。
                 driverQueued_ = false;
                 driver_       = nullptr;
                 pendingEpoch_ = 0;
@@ -1325,7 +1325,7 @@ private:
         {
             std::lock_guard lock(mutex_);
             // 回调可能在 sleep 返回前同步到达 (立即取消): 此时它已把
-            // pumpWaitScheduled_ 清掉, 句柄收束完毕, 这里只需取消该请求。
+            // pumpWaitScheduled_ 清掉, 句柄结束完毕, 这里只需取消该请求。
             if (pumpWaitScheduled_ && !stopping_) {
                 pumpWaitOp_ = op;
                 keep        = true;
@@ -1371,7 +1371,7 @@ private:
         return op;
     }
 
-    /// 取消一个主程序调度句柄 (幂等; 已收束的句柄由主程序按空操作处理)。
+    /// 取消一个主程序调度句柄 (幂等; 已结束的句柄由主程序按空操作处理)。
     void cancelSchedulerOp(PluginxxOperatorHandle* op) noexcept {
         if (op && cancel_ && cancel_->op_cancel) {
             cancel_->op_cancel(op);
@@ -1497,7 +1497,7 @@ private:
 /// 插件框架事件驱动取消注册表
 /// - 职责: 按作用域键登记与操作级登记的取消事件注册、注销与原子通知
 /// - 线程安全: 完全支持多线程并发注册、注销与触发
-/// - 内存自治: 纯堆内存实例，无任何全局/静态状态，严格契合多实例契约
+/// - 内存自治: 纯堆内存实例，无任何全局/静态状态，严格契合多实例约定
 /// - 零悬挂保证: unregisterCallback
 /// 会等待并排他锁定正在执行中的回调，确保调用栈上的对象不会在回调执行中析构
 class CancelRegistry {
@@ -2320,7 +2320,7 @@ private:
 
 /// 生命周期入口 (`start` / `mount` / `stop` / `unmount`) 的"稍后完成"凭据
 ///
-/// 生命周期的四个入口都是"受理 + 完成后通知"的契约: 返回 `NULL` 表示已受理,
+/// 生命周期的四个入口都是"受理 + 完成后通知"的约定: 返回 `NULL` 表示已受理,
 /// 结果稍后经 `PluginxxOperatorNotify::done` 交回。本类把"交回一次"这件事包起来:
 /// - 入口里 `auto later = finishLater(notify);` 拿到凭据;
 /// - 需要等表调用时把它交给一条协程 (`ctx.spawn(...)`) 或后台任务, 入口立刻返回;
@@ -2357,7 +2357,7 @@ struct LifecycleJob {
 /// 生命周期入口 (`start` / `mount` / `stop` / `unmount`) 的"稍后完成"凭据
 ///
 /// 四个入口都是"返回句柄 = 已受理, 完成后经 `PluginxxOperatorNotify::done` 交回"
-/// 的契约, 但**异步完成必须返回非空句柄**: 返回 `NULL` 且还没调用 `done` 会被主程序
+/// 的约定, 但**异步完成必须返回非空句柄**: 返回 `NULL` 且还没调用 `done` 会被主程序
 /// 判成协议违约。本类把这两件事包在一起:
 ///
 /// - 入口里 `auto later = finishLater(notify);` 拿凭据;
@@ -2753,7 +2753,7 @@ public:
         cancelRegistry.cancelAll();
         stopSpawns();
         // 桥 (协程驱动) 必须最后销毁: 它会取消排队请求并终结仍在排队的根, 而根的
-        // 收束可能仍需访问上面的实例状态。
+        // 结束过程可能仍需访问上面的实例状态。
         stopBridge();
     }
 
@@ -2775,7 +2775,7 @@ public:
     }
 
     /// 桥 (协程驱动) 必须最后销毁: 它会取消排队请求并终结仍在排队的根, 而根的
-    /// 收束可能仍需访问上面的实例状态。
+    /// 结束过程可能仍需访问上面的实例状态。
     void stopBridge() noexcept {
         if (bridge_) {
             bridge_->stop();
@@ -2979,7 +2979,7 @@ public:
 
     /// 启动后台协作任务 (完成协议见 [detail::spawnAwaitableImpl])
     /// - 任务体写成 `asio::awaitable<void>`: asio 管帧, `co_spawn` 到桥的本地执行器
-    /// - 任务协程以本实例引用接收 OpCtl; 主程序取消/实例析构时由 [stopSpawns] 收束
+    /// - 任务协程以本实例引用接收 OpCtl; 主程序取消/实例析构时由 [stopSpawns] 结束
     /// - `return` false = 没排上 (主机没有 tasks 表 / register_task 拒绝), 任务体不会
     ///   执行; "完成时必须交回通知"的调用方必须检查 (否则对方永远等不到完成)
     template<typename Self, typename Fn>
@@ -3187,7 +3187,7 @@ private:
     WorkFn                        work_;
 };
 
-/// 一次表调用的结果 (接口表成员统一走异步操作契约)
+/// 一次表调用的结果 (接口表成员统一走异步操作约定)
 ///
 /// 两种"没拿到结果"要分开看:
 /// - `startError` 非空 = 主程序**没有受理**这次调用 (参数错 / 作用域失效 /
@@ -3868,7 +3868,7 @@ inline asio::awaitable<TableOpResult> capabilityAsync(
 }
 
 
-/* ==================== 一键式插件入口导出宏 ==================== */
+/* ==================== 一步导出插件入口的宏 ==================== */
 
 namespace detail {
 

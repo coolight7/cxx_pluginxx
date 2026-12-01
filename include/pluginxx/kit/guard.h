@@ -110,7 +110,7 @@ template<typename LogFn, typename Fn>
 
 /// 无返回值的 C ABI 边界异常处理:
 /// 正常执行调用 fn(); fn 抛异常时经 reportCurrentException 分类上报 logFn 后
-/// 返回 (吞掉)
+/// 返回 (忽略)
 ///
 /// 用法:
 ///   pluginxx::guardCallVoid(pluginCatchLog, [&] { ... });
