@@ -24,7 +24,26 @@ void* NativeLoader::open(const std::string& path, std::string& err) {
             ::MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), len);
         }
     }
-    HMODULE h = ::LoadLibraryW(wpath.c_str());
+    // 插件目录里可能放着它自己的依赖（例如 ggml_tav 的 audiocpp.dll）。默认的 DLL 搜索
+    // 顺序只看主程序目录、系统目录与 PATH，不会看插件自己所在的目录，所以这里用
+    // LOAD_WITH_ALTERED_SEARCH_PATH：更换搜索起点为这个 DLL 的目录。该标志要求绝对
+    // 路径，相对路径先按当前目录展开。
+    std::wstring absolute;
+    {
+        const DWORD need = ::GetFullPathNameW(wpath.c_str(), 0, nullptr, nullptr);
+        if (need > 0) {
+            absolute.resize(static_cast<size_t>(need));
+            const DWORD written
+                = ::GetFullPathNameW(wpath.c_str(), need, absolute.data(), nullptr);
+            absolute.resize(static_cast<size_t>(written));
+        }
+    }
+    const std::wstring& full = absolute.empty() ? wpath : absolute;
+    HMODULE h = ::LoadLibraryExW(full.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!h && absolute.empty()) {
+        // 取绝对路径失败（路径为空等）：退回普通加载，至少给出同样的错误码
+        h = ::LoadLibraryW(wpath.c_str());
+    }
     if (!h) {
         err = fmt::format("LoadLibrary failed: error {}", ::GetLastError());
         return nullptr;
