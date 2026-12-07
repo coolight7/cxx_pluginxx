@@ -519,7 +519,7 @@ typedef struct PluginxxConfigIface {
     );
     /// 本插件配置文件所在目录或文件路径 (yaml `plugins` 条目 config; 经 `payload` 交回)
     /// - 可指向文件或目录 (由插件自行判断类型并加载)
-    /// - 主程序已归一化为绝对路径 (正斜杠, lexically_normal)
+    /// - 主程序已规范化为绝对路径 (正斜杠, lexically_normal)
     /// - 未指定时完成回调按 `not_found` 失败 (与旧版"返回空串"同义)
     PluginxxOperatorHandle*(PLUGINXX_CALL* get_plugin_config_path)(
         const PluginxxHost*      host,

@@ -2,7 +2,7 @@
 ///
 /// 归属: cxx_pluginxx (插件框架)。
 ///
-/// 定位: 广播是"属主改了东西, 通知所有关心的人":
+/// 定位: 广播是"属主改了值, 通知所有关心的人":
 /// - 声明 ([BroadcastDecl]): 这个频道有没有当前值 (`cache`)、谁能发布 (`publish`)、
 ///   订阅时是否立刻收到当前值 (`pushOnSubscribe`)、允许合并 (`coalesce`)、
 ///   是不是调试频道 (`scope`);
@@ -15,7 +15,7 @@
 ///    由属主暴露成能力 (调用方发请求、属主给结果)。
 /// 3. 订阅互不等待: 一个订阅抛异常只记日志, 不影响属主与其它订阅。
 ///
-/// 流结束 ([BroadcastRegistry::end]): 一个频道可以表示"一段有限的东西" (一次任务的结果流、
+/// 流结束 ([BroadcastRegistry::end]): 一个频道可以表示"一段有限的内容" (一次任务的结果流、
 /// 一次会话的通知流)。属主 (或应用) 调 `end` 之后:
 /// - 发布一律被拒 (主程序返回 `PLUGINXX_RESULT_ERR_ENDED`);
 /// - `read` 也不再给值 (已结束的流没有"当前值");
@@ -377,7 +377,7 @@ inline void unsubscribePluginBroadcast(PluginxxSubscription* sub) {
         return;
     }
 
-    // 先搞掉令牌: 重复撤销与迟到执行都变成空操作 (不必再看句柄)
+    // 先移除令牌: 重复撤销与迟到执行都变成空操作 (不必再看句柄)
     const uint64_t token          = sub->token;
     auto           registry       = sub->registry;
     auto           inst           = sub->inst;

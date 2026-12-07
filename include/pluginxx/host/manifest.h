@@ -76,7 +76,7 @@ PLUGINXX_API std::string pluginNameFromPath(const std::string& path);
 /// 插件清单资源声明 (plugin.yaml 可选段; 相对插件目录的路径已解析为绝对路径)
 ///
 /// - **框架不解释资源种类**: `type` 与 `argsJson` 的取值由主程序定义
-///   (例如 "skill" / "memory" / "mcp" ...), 框架只负责解析与相对路径归一;
+///   (例如 "skill" / "memory" / "mcp" ...), 框架只负责解析与相对路径规范化;
 /// - 规范写法是 `resources` 列表:
 ///     resources:
 ///       - {type: skill,   path: skills}
@@ -175,7 +175,7 @@ PLUGINXX_API bool parseBuiltinManifest(
     int32_t*                  apiVersion  = nullptr
 );
 
-/// 目录插件 entry 相对路径 → 平台化绝对库路径:
+/// 目录插件 entry 相对路径 → 当前平台的绝对库路径:
 /// - entry 按 Linux 书写 (libfoo.so), Windows/macOS 下修正扩展名 (.dll/.dylib)
 /// - 多配置生成器 (MSVC Debug/Release) 产物位于配置子目录: {dir}/{entry}
 ///   找不到时回退 {dir}/{Debug|Release|RelWithDebInfo|MinSizeRel}/{entry}

@@ -310,7 +310,7 @@ static inline const void* pluginxx_host_query_interface(
     return host->vtable->query_interface(host, iid);
 }
 
-/* 表头偏移固定在 0 / 4, 成员从 8 开始: 任何一方的头文件或编译选项弄错,
+/* 表头偏移固定在 0 / 4, 成员从 8 开始: 任何一方的头文件或编译选项写错,
    都在编译期报错, 而不是在插件加载后变成奇怪的崩溃。32/64 位都成立。 */
 #if defined(__cplusplus)
 static_assert(offsetof(PluginxxHostVtable, struct_size) == 0, "核心表表头必须在最前");

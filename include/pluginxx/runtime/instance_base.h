@@ -75,7 +75,7 @@ struct PluginInstanceBase {
     /// 插件配置参数 (yaml `plugins` 条目 args; 主程序原样保存, 经 vtable
     /// get_plugin_args 整体返回给插件, 不解析其字段语义)
     utilxx_base::Json args = utilxx_base::Json::object();
-    /// 插件配置文件所在目录或文件路径 (yaml `config`, 归一化为绝对路径)
+    /// 插件配置文件所在目录或文件路径 (yaml `config`, 规范化为绝对路径)
     std::string              configPath;
     std::vector<std::string> depends; ///< 必选依赖 (未安装加载失败; 卸载/禁用级联)
     std::vector<std::string> optionalDepends;     ///< 可选依赖 (未安装仅警告)

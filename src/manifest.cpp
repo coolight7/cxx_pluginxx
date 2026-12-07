@@ -216,7 +216,7 @@ bool parseManifestNode(
             }
         }
         // ---- 资源声明段 ----
-        // 框架只做"解析 + 相对路径归一", 资源种类 (type) 与字段语义交给主程序:
+        // 框架只做"解析 + 相对路径规范化", 资源种类 (type) 与字段语义交给主程序:
         // - 规范写法: `resources:` 列表, 每项 {type, path?, args?}
         // - 兼容旧写法: 顶层 `skill:` / `memory:` / `mcp:` 段 (元素可为标量路径
         //   或对象), 按同名 type 逐条映射成条目
@@ -469,7 +469,7 @@ bool parseBuiltinManifest(
 }
 
 std::string resolvePluginEntryPath(const std::filesystem::path& dir, const std::string& entry) {
-    // 平台化: manifest 按 Linux 书写 (libfoo.so), Windows/macOS 下修正扩展名
+    // 按平台修正库文件名: manifest 按 Linux 书写 (libfoo.so), Windows/macOS 下改扩展名
     auto fixExt = [](std::string p) -> std::string {
 #if XX_IS_WIN_D
         if (p.ends_with(".so")) {
