@@ -34,6 +34,20 @@ UiContent* UiRegistry::findContent(std::string_view fullId) {
   return it == contents_.end() ? nullptr : &it->second;
 }
 
+std::vector<std::string> UiContent::inputs() const {
+  std::vector<std::string> out;
+  Json parsed = parseSafe(depsJson);
+  if (!parsed.is_array()) {
+    return out;
+  }
+  for (const Json& item : parsed) {
+    if (item.is_string()) {
+      out.emplace_back(item.get_string_view());
+    }
+  }
+  return out;
+}
+
 std::vector<UiContent*> UiRegistry::contentsOn(std::string_view pluginId,
                                                std::string_view slot) {
   std::vector<UiContent*> out;
@@ -78,7 +92,9 @@ std::string UiRegistry::buildContentPayload(std::string_view fullId,
   Json payload;
   payload["slot"] = content->slot;
   payload["id"] = content->fullId;
+  // `short` is the new name, `shortId` stays for clients that still read it
   payload["shortId"] = content->id;
+  payload["short"] = content->id;
   payload["plugin"] = content->pluginId;
   payload["rev"] = content->rev;
   if (!error.empty()) {
@@ -115,7 +131,9 @@ std::string UiRegistry::entriesJson(std::string_view pluginId) const {
     Json item;
     item["id"] = entry->id;
     item["plugin"] = entry->pluginId;
+    // `slot` is the new name, `type` stays for hosts that still read it
     item["type"] = entry->type;
+    item["slot"] = entry->type;
     item["order"] = entry->order;
     item["rev"] = entry->rev;
     item["data"] = parseSafe(entry->dataJson);
@@ -147,22 +165,28 @@ std::string UiRegistry::contentsJson(std::string_view pluginId) const {
   for (const UiContent* content : items) {
     Json item;
     item["id"] = content->fullId;
+    // `short` is the new name, `shortId` stays for clients that still read it
     item["shortId"] = content->id;
+    item["short"] = content->id;
     item["plugin"] = content->pluginId;
     item["slot"] = content->slot;
     // The display name has to be known before the content exists (selectable slots).
     if (!content->title.empty()) {
       item["title"] = content->title;
     }
+    // `subtitle` is the new name for the one-line description; `depict` stays readable
     if (!content->depict.empty()) {
       item["depict"] = content->depict;
+      item["subtitle"] = content->depict;
     }
     if (!content->routesJson.empty() && content->routesJson != "[]") {
       item["routes"] = parseSafe(content->routesJson);
     }
     item["order"] = content->order;
     item["minIntervalMs"] = content->minIntervalMs;
+    // `inputs` is the new name for the generation inputs; `deps` stays readable
     item["deps"] = parseSafe(content->depsJson);
+    item["inputs"] = parseSafe(content->depsJson);
     item["rev"] = content->rev;
     array.push_back(std::move(item));
   }

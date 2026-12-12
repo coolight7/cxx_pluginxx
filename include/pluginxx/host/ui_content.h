@@ -53,8 +53,7 @@ struct UiContent {
   std::string title;    ///< display name (empty = use the id)
   std::string depict;   ///< one line description (may be empty)
   std::string routesJson; ///< page routes (JSON array; only for page backgrounds)
-  std::string depsJson;   ///< declared variables (JSON array)
-  std::vector<std::string> deps;
+  std::string depsJson;   ///< generation inputs (JSON array of variable ids)
   int32_t order = 0;
   int32_t minIntervalMs = 0;
   int32_t rev = 0; ///< result version (every generated result +1)
@@ -66,6 +65,9 @@ struct UiContent {
   std::string lastJson;   ///< UI JSON text
   std::string lastData;   ///< optional data JSON text
   bool hasResult = false;
+
+  /// Generation inputs as a list (`depsJson` is the single source of truth)
+  std::vector<std::string> inputs() const;
 };
 
 /// A slot declared by a plugin (its lifetime follows the plugin instance).
