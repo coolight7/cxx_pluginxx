@@ -253,6 +253,15 @@ public:
     /// 注入订阅数变化回调 (可空: 传空函数表示取消)
     void setSubscriberChangeCallback(SubscriberChangeCallback callback);
 
+    /// 声明回调: `id` = 刚被首次声明的频道
+    ///
+    /// 一个 id 第一次声明成功时在锁外回调一次 (重复声明不再回调)。
+    /// 服务端端点用它把"等声明的名字"补上订阅并推初值。
+    using DeclareCallback = std::function<void(std::string_view id)>;
+
+    /// 注入声明回调 (可空: 传空函数表示取消)
+    void setDeclareCallback(DeclareCallback callback);
+
     /// 注入补发定时器 (主程序在启动时调用一次; 见 [BroadcastScheduler])
     void setScheduler(BroadcastScheduler scheduler);
 
@@ -287,6 +296,9 @@ private:
     std::map<std::string, BroadcastChannel, std::less<>>        channels_;
     BroadcastScheduler                                          scheduler_;
     SubscriberChangeCallback                                    subscriberCallback_;
+
+    /// 首次声明回调 (锁外调用; 见 [setDeclareCallback])
+    DeclareCallback                                             declareCallback_;
     /// 有没有已经排进调度器的一次补发
     bool                                                        flushArmed_ = false;
 };

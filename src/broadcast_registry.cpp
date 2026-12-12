@@ -82,49 +82,56 @@ bool BroadcastRegistry::declare(const BroadcastDecl& inDecl, std::string* error)
         return false;
     }
 
-    std::lock_guard lock(mutex_);
-    auto            it = channels_.find(inDecl.id);
-    if (it == channels_.end()) {
-        BroadcastChannel channel;
-        channel.decl = inDecl;
-        utilxx_base::insertHeterogeneous(channels_, inDecl.id, std::move(channel));
-        return true;
-    }
-
-    BroadcastChannel& channel = it->second;
-    if (channel.decl.isAppChannel() && !inDecl.isAppChannel()) {
-        if (error) {
-            *error = "broadcast `" + inDecl.id + "` is declared by the application";
+    // 首次声明: 记下来, 锁外回调 (回调里可能订阅 / 读值, 不能持锁)
+    DeclareCallback declareCallback;
+    {
+        std::lock_guard lock(mutex_);
+        auto            it = channels_.find(inDecl.id);
+        if (it == channels_.end()) {
+            BroadcastChannel channel;
+            channel.decl = inDecl;
+            utilxx_base::insertHeterogeneous(channels_, inDecl.id, std::move(channel));
+            declareCallback = declareCallback_;
+        } else {
+            BroadcastChannel& channel = it->second;
+            if (channel.decl.isAppChannel() && !inDecl.isAppChannel()) {
+                if (error) {
+                    *error = "broadcast `" + inDecl.id + "` is declared by the application";
+                }
+                XX_LOGW(
+                    "BroadcastRegistry: broadcast `{}` is declared by the application, "
+                    "plugin declaration ignored",
+                    inDecl.id
+                );
+                return false;
+            }
+            // 完全相同的声明 = 幂等声明 (插件每次发布前都会先声明一次): 不进"replaced"日志,
+            // 否则周期发布的频道会按发布频率刷屏
+            if (!sameDecl(channel.decl, inDecl)) {
+                XX_LOGI(
+                    "BroadcastRegistry: declaration of `{}` replaced ({} -> {})",
+                    inDecl.id,
+                    channel.decl.owner.empty() ? "app" : channel.decl.owner,
+                    inDecl.owner.empty() ? "app" : inDecl.owner
+                );
+            }
+            channel.decl = inDecl;
+            if (inDecl.cache != BroadcastCache_e::Latest) {
+                channel.latest.clear();
+                channel.hasLatest = false;
+            }
+            if (channel.ended) {
+                // 再声明同一个 id = 开一条新流: 清掉结束标记与上一段的值
+                channel.ended = false;
+                channel.endReason.clear();
+                channel.latest.clear();
+                channel.hasLatest = false;
+                XX_LOGI("BroadcastRegistry: broadcast `{}` re-opened after end", inDecl.id);
+            }
         }
-        XX_LOGW(
-            "BroadcastRegistry: broadcast `{}` is declared by the application, "
-            "plugin declaration ignored",
-            inDecl.id
-        );
-        return false;
     }
-    // 完全相同的声明 = 幂等声明 (插件每次发布前都会先声明一次): 不进"replaced"日志,
-    // 否则周期发布的频道会按发布频率刷屏
-    if (!sameDecl(channel.decl, inDecl)) {
-        XX_LOGI(
-            "BroadcastRegistry: declaration of `{}` replaced ({} -> {})",
-            inDecl.id,
-            channel.decl.owner.empty() ? "app" : channel.decl.owner,
-            inDecl.owner.empty() ? "app" : inDecl.owner
-        );
-    }
-    channel.decl = inDecl;
-    if (inDecl.cache != BroadcastCache_e::Latest) {
-        channel.latest.clear();
-        channel.hasLatest = false;
-    }
-    if (channel.ended) {
-        // 再声明同一个 id = 开一条新流: 清掉结束标记与上一段的值
-        channel.ended = false;
-        channel.endReason.clear();
-        channel.latest.clear();
-        channel.hasLatest = false;
-        XX_LOGI("BroadcastRegistry: broadcast `{}` re-opened after end", inDecl.id);
+    if (declareCallback) {
+        declareCallback(inDecl.id);
     }
     return true;
 }
@@ -617,6 +624,11 @@ void BroadcastRegistry::setScheduler(BroadcastScheduler scheduler) {
 void BroadcastRegistry::setSubscriberChangeCallback(SubscriberChangeCallback callback) {
     std::lock_guard lock(mutex_);
     subscriberCallback_ = std::move(callback);
+}
+
+void BroadcastRegistry::setDeclareCallback(DeclareCallback callback) {
+    std::lock_guard lock(mutex_);
+    declareCallback_ = std::move(callback);
 }
 
 void BroadcastRegistry::notifySubscribers(std::string_view id, size_t subscribers) const {
