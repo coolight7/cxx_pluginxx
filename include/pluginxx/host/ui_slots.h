@@ -46,6 +46,26 @@ UiSlotKind uiSlotKindOf(std::string_view text);
 /// Text form of a slot kind ("item", "insert", ...); `Unknown` maps to "unknown".
 std::string_view uiSlotKindName(UiSlotKind kind);
 
+/// 能不能被 `UISlot` 嵌进界面里
+///
+/// 只有 `insert` / `replace` 有意义：`selectable` / `pageBackground` / `page` / `overlay`
+/// 需要页面级位置或用户选择，不能由插件自己嵌进去。
+inline bool uiSlotNestable(const UiSlotKind kind) {
+  return kind == UiSlotKind::Insert || kind == UiSlotKind::Replace;
+}
+
+/// 这个位置是不是"同一时刻只画一份"
+///
+/// - `replace`：`order` 最小的一份生效；
+/// - `selectable` / `pageBackground`：用户选中的那一份；
+/// - `page` / `overlay`：按内容 id 打开的那一份；
+/// - `insert`：每份都画；`item`：只是数据，没有内容。
+inline bool uiSlotSingle(const UiSlotKind kind) {
+  return kind == UiSlotKind::Replace || kind == UiSlotKind::Selectable ||
+         kind == UiSlotKind::PageBackground || kind == UiSlotKind::Page ||
+         kind == UiSlotKind::Overlay;
+}
+
 /// One slot the host reserves.
 struct UiSlotDecl {
   const char* id = nullptr;   ///< full id
