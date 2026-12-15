@@ -1,5 +1,11 @@
 # 变更记录
 
+- **删除 `UiSlotKind` 与 kind 解析**（破坏性；用到它的主程序要改）：
+  `pluginxx/host/ui_slots.h` 只留 `UiSlotDecl::kind` / `UiSlotCatalog::kindTextOf` 的字符串，
+  不再提供枚举、`uiSlotKindOf` / `uiSlotKindName` / `uiSlotNestable` / `uiSlotSingle` 与
+  `UiSlotCatalog::kindOf`。理由：kind 是项目数据，不同项目（甚至同一项目的终端与后续图形界面）
+  支持的 kind 不同，该由各主程序自己解析；判断“这个位置在不在目录里”用 `contains`。
+
 - **`pluginxx/host/ui_generate.h`（新头，header-only）**：调一次插件界面生成函数的公共部分。
   `UiGenerateState` 记一次请求的完成状态，`finish` 是主程序给的回调（只调一次，在完成它的线程上）；
   `uiGenerateDone` 是 `PluginxxOperatorNotify::done` 的实现（取出文本、释放等待者）；

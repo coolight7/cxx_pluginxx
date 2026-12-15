@@ -1,46 +1,9 @@
 #include "pluginxx/host/ui_slots.h"
 
-#include <algorithm>
+#include <utility>
 
 namespace pluginxx {
 namespace host {
-
-namespace {
-
-struct KindEntry {
-  const char* text;
-  UiSlotKind kind;
-};
-
-constexpr KindEntry kKinds[] = {
-    {"item", UiSlotKind::Item},
-    {"insert", UiSlotKind::Insert},
-    {"replace", UiSlotKind::Replace},
-    {"selectable", UiSlotKind::Selectable},
-    {"pageBackground", UiSlotKind::PageBackground},
-    {"page", UiSlotKind::Page},
-    {"overlay", UiSlotKind::Overlay},
-};
-
-} // namespace
-
-UiSlotKind uiSlotKindOf(std::string_view text) {
-  for (const KindEntry& entry : kKinds) {
-    if (text == entry.text) {
-      return entry.kind;
-    }
-  }
-  return UiSlotKind::Unknown;
-}
-
-std::string_view uiSlotKindName(UiSlotKind kind) {
-  for (const KindEntry& entry : kKinds) {
-    if (kind == entry.kind) {
-      return entry.text;
-    }
-  }
-  return "unknown";
-}
 
 UiSlotCatalog::UiSlotCatalog(std::string_view prefix,
                              std::vector<UiSlotDecl> slots,
