@@ -22,7 +22,145 @@ Json parseSafe(std::string_view text) {
   }
 }
 
+/// 一份内容在注册表快照 / 单条事件里的形状
+///
+/// 只写规范名 (`short` / `subtitle` / `inputs`): 旧名 `shortId` / `depict` / `deps`
+/// 只在给 JS 插件拼对象时另写一份 (见各主程序的 JS 桥)。
+Json contentItemJson(const UiContent& content) {
+  Json item;
+  item["id"] = content.fullId;
+  item["short"] = content.id;
+  item["plugin"] = content.pluginId;
+  item["slot"] = content.slot;
+  // The display name has to be known before the content exists (selectable slots).
+  if (!content.title.empty()) {
+    item["title"] = content.title;
+  }
+  if (!content.depict.empty()) {
+    item["subtitle"] = content.depict;
+  }
+  if (!content.routesJson.empty() && content.routesJson != "[]") {
+    item["routes"] = parseSafe(content.routesJson);
+  }
+  item["order"] = content.order;
+  item["minIntervalMs"] = content.minIntervalMs;
+  item["inputs"] = parseSafe(content.depsJson);
+  item["rev"] = content.rev;
+  return item;
+}
+
 } // namespace
+
+/* ==================== 注册期公共规则 ==================== */
+
+namespace {
+
+std::string_view viewText(const PluginxxStringView& view) {
+  if (view.data == nullptr || view.size == 0) {
+    return {};
+  }
+  return std::string_view{view.data, static_cast<size_t>(view.size)};
+}
+
+} // namespace
+
+bool parseContentStringList(std::string_view text,
+                            std::string_view field,
+                            bool requireNonEmpty,
+                            std::vector<std::string>* out,
+                            std::string* err) {
+  if (out != nullptr) {
+    out->clear();
+  }
+  if (text.empty()) {
+    return true;
+  }
+  Json parsed;
+  try {
+    parsed = Json::parse(text);
+  } catch (...) {
+    if (err != nullptr) {
+      *err = std::string{field} + " must be a JSON string array";
+    }
+    return false;
+  }
+  if (parsed.is_null()) {
+    return true;
+  }
+  if (!parsed.is_array()) {
+    if (err != nullptr) {
+      *err = std::string{field} + " must be a JSON string array";
+    }
+    return false;
+  }
+  std::vector<std::string> items;
+  items.reserve(parsed.size());
+  for (const Json& item : parsed) {
+    if (!item.is_string()) {
+      if (err != nullptr) {
+        *err = std::string{field} + " must be a JSON string array";
+      }
+      return false;
+    }
+    std::string value = item.get<std::string>();
+    if (requireNonEmpty && value.empty()) {
+      if (err != nullptr) {
+        *err = std::string{field} + " must not contain an empty string";
+      }
+      return false;
+    }
+    items.push_back(std::move(value));
+  }
+  if (out != nullptr) {
+    *out = std::move(items);
+  }
+  return true;
+}
+
+bool applyContentSpec(UiContent& content,
+                      const PluginxxUiContentSpec& spec,
+                      std::string* err) {
+  std::vector<std::string> deps;
+  if (!parseContentStringList(viewText(spec.deps_json), "deps", true, &deps, err)) {
+    return false;
+  }
+  std::vector<std::string> routes;
+  if (!parseContentStringList(viewText(spec.routes_json), "routes", true, &routes, err)) {
+    return false;
+  }
+  content.title = std::string{viewText(spec.title)};
+  content.depict = std::string{viewText(spec.depict)};
+  // 存规范化后的文本: `inputs()` 与快照都不用再处理 "null" / 空白
+  Json depsJson = Json::array();
+  for (const std::string& dep : deps) {
+    depsJson.push_back(dep);
+  }
+  content.depsJson = depsJson.dump();
+  Json routesJson = Json::array();
+  for (const std::string& route : routes) {
+    routesJson.push_back(route);
+  }
+  content.routesJson = routesJson.dump();
+  content.order = spec.order;
+  content.minIntervalMs = spec.min_interval_ms;
+  // 入参里的字符串视图在调用返回后失效: 只留生成函数与它的参数
+  content.spec = PluginxxUiContentSpec{};
+  content.spec.version = spec.version;
+  content.spec.struct_size = spec.struct_size;
+  content.spec.order = spec.order;
+  content.spec.min_interval_ms = spec.min_interval_ms;
+  content.spec.generate = spec.generate;
+  content.spec.user_data = spec.user_data;
+  return true;
+}
+
+void inheritContentResult(UiContent& content, const UiContent& existing) {
+  content.seq = existing.seq;
+  content.rev = existing.rev;
+  content.lastJson = existing.lastJson;
+  content.lastData = existing.lastData;
+  content.hasResult = existing.hasResult;
+}
 
 UiEntry* UiRegistry::findEntry(std::string_view fullId) {
   auto it = entries_.find(std::string{fullId});
@@ -197,34 +335,17 @@ std::string UiRegistry::contentsJson(std::string_view pluginId) const {
             });
   Json array = Json::array();
   for (const UiContent* content : items) {
-    Json item;
-    item["id"] = content->fullId;
-    // `short` is the new name, `shortId` stays for clients that still read it
-    item["shortId"] = content->id;
-    item["short"] = content->id;
-    item["plugin"] = content->pluginId;
-    item["slot"] = content->slot;
-    // The display name has to be known before the content exists (selectable slots).
-    if (!content->title.empty()) {
-      item["title"] = content->title;
-    }
-    // `subtitle` is the new name for the one-line description; `depict` stays readable
-    if (!content->depict.empty()) {
-      item["depict"] = content->depict;
-      item["subtitle"] = content->depict;
-    }
-    if (!content->routesJson.empty() && content->routesJson != "[]") {
-      item["routes"] = parseSafe(content->routesJson);
-    }
-    item["order"] = content->order;
-    item["minIntervalMs"] = content->minIntervalMs;
-    // `inputs` is the new name for the generation inputs; `deps` stays readable
-    item["deps"] = parseSafe(content->depsJson);
-    item["inputs"] = parseSafe(content->depsJson);
-    item["rev"] = content->rev;
-    array.push_back(std::move(item));
+    array.push_back(contentItemJson(*content));
   }
   return array.dump();
+}
+
+std::string UiRegistry::contentJson(std::string_view fullId) const {
+  auto it = contents_.find(std::string{fullId});
+  if (it == contents_.end()) {
+    return {};
+  }
+  return contentItemJson(it->second).dump();
 }
 
 std::string UiRegistry::slotsJson(const UiSlotCatalog& catalog,

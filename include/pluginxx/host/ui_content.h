@@ -8,8 +8,10 @@
 /// - the three record types and their storage, with insertion-order counters (`seq`) so
 ///   snapshots are stable under equal sort weights;
 /// - the result cache of a content (`rev` grows on every generated result);
-/// - the snapshot JSON used by the `<app>.ui` table (`id` / `type` / `data` / `slot` / `deps`
-///   / `rev` keys are the wire shape);
+/// - the snapshot JSON used by the `<app>.ui` table (`id` / `type` / `data` / `slot` /
+///   `inputs` / `rev` keys are the wire shape; the legacy names `shortId` / `depict` /
+///   `deps` are no longer written — a host that still needs them for a scripting layer
+///   writes them in its own bridge);
 /// - detaching everything an instance owns when it stops or unloads.
 ///
 /// Namespace and payload validation stay in the host: what a `title` is required for, and
@@ -98,6 +100,37 @@ struct UiDetachResult {
   bool any() const { return entries || contents || slots; }
 };
 
+/* ==================== 注册期公共规则 ==================== */
+
+/// 解析内容注册里的字符串列表字段 (`deps_json` / `routes_json`)
+///
+/// - 空文本与 JSON `null` 都算空列表;
+/// - 其它情况必须是 JSON 字符串数组, [requireNonEmpty] 为真时每个元素还必须非空;
+/// - 形状不对返回 false 并在 [err] 写原因 (字段名 + 期望形状), 调用方可以再拼自己的前缀。
+bool parseContentStringList(std::string_view text,
+                            std::string_view field,
+                            bool requireNonEmpty,
+                            std::vector<std::string>* out,
+                            std::string* err);
+
+/// 把注册 spec 的字段与生成函数写进 [content] (注册期公共部分)
+///
+/// - 校验 `deps_json` / `routes_json` 的形状 (见 [parseContentStringList]); 依赖本身是否可用
+///   (广播是否已声明、是否属于本插件) 由主程序管, 它拿到解析好的 `inputs()` 后自己查;
+/// - 不碰 `plugin` / `pluginId` / `id` / `fullId` / `slot` / `seq` / `rev` 与上一次结果:
+///   这些由主程序定 (覆盖注册时另见 [inheritContentResult]);
+/// - `spec` 只保留下一次生成要用的函数与参数, 入参里的字符串视图不再存 (调用返回后失效)。
+/// 形状不对返回 false 并在 [err] 写原因。
+bool applyContentSpec(UiContent& content,
+                      const PluginxxUiContentSpec& spec,
+                      std::string* err);
+
+/// 覆盖注册同一份内容时沿用上一份的注册顺序与上一次生成结果
+///
+/// 只搬 `seq` / `rev` / `lastJson` / `lastData` / `hasResult`: 界面还能看到上次生成的内容,
+/// 读注册表的地方也不用等下一次生成。
+void inheritContentResult(UiContent& content, const UiContent& existing);
+
 class UiRegistry {
 public:
   using EntryMap = std::map<std::string, UiEntry, std::less<>>;
@@ -149,7 +182,13 @@ public:
   std::string entriesJson(std::string_view pluginId = {}) const;
 
   /// Snapshot of the content registry; sorted by slot / order / seq.
+  ///
+  /// Wire shape of one item: `id` (full name), `short`, `plugin`, `slot`, `title`,
+  /// `subtitle`, `routes`, `order`, `minIntervalMs`, `inputs`, `rev`.
   std::string contentsJson(std::string_view pluginId = {}) const;
+
+  /// Snapshot of one content as the registry wire shape (empty when it is gone).
+  std::string contentJson(std::string_view fullId) const;
 
   /// Snapshot of the slot table: the host's reserved slots plus the declared ones.
   std::string slotsJson(const UiSlotCatalog& catalog,
