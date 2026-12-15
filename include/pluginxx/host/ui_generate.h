@@ -101,7 +101,12 @@ inline void runUiGenerate(
     std::string_view contextJson,
     const std::shared_ptr<UiGenerateState>& state,
     void (*freeError)(void* ptr) = nullptr) {
-  if (!generate || !state) {
+  if (!state) {
+    return;
+  }
+  if (!generate) {
+    // 没有生成函数也要把请求结束掉，否则调用方会一直等一个不会来的结果
+    completeUiGenerate(state, PLUGINXX_OPERATOR_FAILED, "the generate function is unavailable");
     return;
   }
   // Owned by the completion notify from here on (uiGenerateDone frees it).

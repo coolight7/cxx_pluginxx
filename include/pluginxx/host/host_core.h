@@ -123,6 +123,15 @@ inline std::string qualifyOwnedId(std::string_view pluginId, std::string_view na
     return out;
 }
 
+/// 全名 → 短名 (`plugin.<id>.drive.list` → `drive.list`；不是这个插件的全名时原样返回)
+inline std::string unqualifyOwnedId(std::string_view pluginId, std::string_view id) {
+    if (!isIdOfPlugin(id, pluginId)) {
+        return std::string{id};
+    }
+    const std::string prefix = "plugin." + std::string{pluginId} + ".";
+    return std::string{id.substr(prefix.size())};
+}
+
 inline bool jsonBool(const utilxx_base::Json& j, std::string_view key, bool fallback) {
     if (!j.is_object() || !j.contains(key) || !j[key].is_bool()) {
         return fallback;
@@ -168,6 +177,28 @@ inline BroadcastScope_e broadcastScopeOf(const utilxx_base::Json& j) {
 }
 
 } // namespace detail
+
+/// 主程序侧也用的 id 归属规则 (插槽 / 内容 / 能力名共用同一套字符串判断)
+
+/// `plugin.` 开头 = 插件命名空间 (具体归属还要用 [isIdOfPlugin] 判)
+inline bool isPluginScopedId(std::string_view id) {
+    return detail::isPluginScopedId(id);
+}
+
+/// 带尾点的归属判定: `plugin.<id>.` 才算自己的
+inline bool isIdOfPlugin(std::string_view id, std::string_view pluginId) {
+    return detail::isIdOfPlugin(id, pluginId);
+}
+
+/// 插件短名 → 全名 (`drive.list` → `plugin.<id>.drive.list`)
+inline std::string qualifyOwnedId(std::string_view pluginId, std::string_view name) {
+    return detail::qualifyOwnedId(pluginId, name);
+}
+
+/// 全名 → 短名 (`plugin.<id>.drive.list` → `drive.list`；不是这个插件的全名时原样返回)
+inline std::string unqualifyOwnedId(std::string_view pluginId, std::string_view id) {
+    return detail::unqualifyOwnedId(pluginId, id);
+}
 
 /// 一条功能扩展点的声明 (点 = 能力 id + 同名广播频道)
 ///

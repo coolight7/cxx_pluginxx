@@ -69,7 +69,15 @@ struct UiContent {
   bool hasResult = false;
 
   /// Generation inputs as a list (`depsJson` is the single source of truth)
+  ///
+  /// The parsed list is kept and reused until `depsJson` is assigned a new text.
   std::vector<std::string> inputs() const;
+
+private:
+
+  /// Parsed cache for [inputs] (inner bookkeeping; not part of the record's data)
+  mutable std::string              inputsCacheText;
+  mutable std::vector<std::string> inputsCache;
 };
 
 /// A slot declared by a plugin (its lifetime follows the plugin instance).

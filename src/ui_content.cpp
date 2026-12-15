@@ -35,16 +35,21 @@ UiContent* UiRegistry::findContent(std::string_view fullId) {
 }
 
 std::vector<std::string> UiContent::inputs() const {
+  // depsJson 改过（重新注册）就重新解析，否则用上次的结果
+  if (inputsCacheText == depsJson) {
+    return inputsCache;
+  }
   std::vector<std::string> out;
   Json parsed = parseSafe(depsJson);
-  if (!parsed.is_array()) {
-    return out;
-  }
-  for (const Json& item : parsed) {
-    if (item.is_string()) {
-      out.emplace_back(item.get_string_view());
+  if (parsed.is_array()) {
+    for (const Json& item : parsed) {
+      if (item.is_string()) {
+        out.emplace_back(item.get_string_view());
+      }
     }
   }
+  inputsCacheText = depsJson;
+  inputsCache = out;
   return out;
 }
 
@@ -107,7 +112,11 @@ bool UiRegistry::storeContentResult(std::string_view fullId,
 std::string UiRegistry::buildContentPayload(std::string_view fullId,
                                            std::string_view jsonText,
                                            std::string_view error) {
-  if (!storeContentResult(fullId, jsonText, error)) {
+  // 存结果时已经把文本解过一次了：直接用它的出参拼载荷，不再把 lastJson / lastData
+  // 文本重新解析一遍
+  utilxx_base::Json docJson;
+  utilxx_base::Json dataJson;
+  if (!storeContentResult(fullId, jsonText, error, &docJson, &dataJson)) {
     return {};
   }
   UiContent* content = findContent(fullId);
@@ -125,9 +134,9 @@ std::string UiRegistry::buildContentPayload(std::string_view fullId,
   if (!error.empty()) {
     payload["error"] = std::string{error};
   } else if (content->hasResult) {
-    payload["json"] = parseSafe(content->lastJson);
+    payload["json"] = std::move(docJson);
     if (!content->lastData.empty()) {
-      payload["data"] = parseSafe(content->lastData);
+      payload["data"] = std::move(dataJson);
     }
   }
   return payload.dump();
