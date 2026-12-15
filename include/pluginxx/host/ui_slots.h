@@ -28,9 +28,12 @@ namespace pluginxx {
 namespace host {
 
 /// One slot the host reserves.
+///
+/// Both fields are borrowed views: [UiSlotCatalog] copies them, so a table built from
+/// literals or from temporary strings stays valid afterwards.
 struct UiSlotDecl {
-  const char* id = nullptr;   ///< full id
-  const char* kind = nullptr; ///< free text; the host decides what each kind means
+  std::string_view id;   ///< full id
+  std::string_view kind; ///< free text; the host decides what each kind means
 };
 
 /// Immutable catalog of the slots and variables a host knows.
@@ -42,6 +45,14 @@ public:
   /// [slots] keeps the declaration order, [variables] is the list of known variable ids.
   UiSlotCatalog(std::string_view prefix, std::vector<UiSlotDecl> slots,
                 std::vector<std::string> variables);
+
+  /// Copying re-points the declarations at the copy's own id copies.
+  UiSlotCatalog(const UiSlotCatalog& other);
+  UiSlotCatalog& operator=(const UiSlotCatalog& other);
+
+  /// Moving keeps the views valid (the id copies move with the buffer).
+  UiSlotCatalog(UiSlotCatalog&&) noexcept            = default;
+  UiSlotCatalog& operator=(UiSlotCatalog&&) noexcept = default;
 
   /// Slot declaration by full id; null when the id is not in the table.
   const UiSlotDecl* find(std::string_view fullId) const;
@@ -67,6 +78,9 @@ public:
   std::string_view prefix() const { return prefix_; }
 
 private:
+  /// Point every declaration id at the owned copy in `slotIds_`.
+  void bindIds();
+
   std::string prefix_;
   std::vector<UiSlotDecl> slots_;
   std::vector<std::string> slotIds_; ///< owned copy of the ids (UiSlotDecl points here)

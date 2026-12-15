@@ -1,5 +1,10 @@
 # 变更记录
 
+- **`UiSlotDecl` 的字段改成 `std::string_view`**：`id` / `kind` 是借用视图（目录会自己复制一份，
+  建表时用字面量或临时字符串都行），不再用 `const char*` 与空指针表示“没给”。
+  `UiSlotCatalog` 补上复制（复制后把声明重新指向自己的 id 副本）与移动（随缓冲区一起移动）。
+- **`fillPluginInfo` 的 `name` / `version` / `description` 改成 `std::string_view`**：仍是借用，
+  框架当场复制；插件导出宏传字面量不受影响。
 - **删除 `UiSlotKind` 与 kind 解析**（破坏性；用到它的主程序要改）：
   `pluginxx/host/ui_slots.h` 只留 `UiSlotDecl::kind` / `UiSlotCatalog::kindTextOf` 的字符串，
   不再提供枚举、`uiSlotKindOf` / `uiSlotKindName` / `uiSlotNestable` / `uiSlotSingle` 与

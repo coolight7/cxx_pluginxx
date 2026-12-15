@@ -3913,23 +3913,23 @@ inline void autoStopSpawns(Ctx* ctx) noexcept {
 /// 写插件元信息 (导出宏的 `get_info` 实现)
 ///
 /// 框架给结构体并填好了 `api_version` / `struct_size`, 这里只写插件侧的字段:
-/// `name` / `version` / `description` 借用字面量 (框架当场复制), `min_api_version` 是
+/// `name` / `version` / `description` 借用传入的文本 (框架当场复制), `min_api_version` 是
 /// 本 SDK 的头文件版本 (低版本主程序会直接拒绕)。
 inline int32_t fillPluginInfo(
-    PluginxxInfo* out,
-    const char*   name,
-    const char*   version,
-    const char*   description,
-    int32_t       minApiVersion
+    PluginxxInfo*    out,
+    std::string_view name,
+    std::string_view version,
+    std::string_view description,
+    int32_t          minApiVersion
 ) noexcept {
     if (!out || out->struct_size < PLUGINXX_INFO_BASELINE_SIZE) {
         return -1;
     }
     out->min_api_version = minApiVersion;
     out->flags           = 0;
-    out->name            = PluginStringView::fromCstr(name);
-    out->version         = PluginStringView::fromCstr(version);
-    out->description     = PluginStringView::fromCstr(description);
+    out->name            = PluginStringView::from(name);
+    out->version         = PluginStringView::from(version);
+    out->description     = PluginStringView::from(description);
     return 0;
 }
 

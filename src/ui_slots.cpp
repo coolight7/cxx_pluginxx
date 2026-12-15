@@ -10,20 +10,39 @@ UiSlotCatalog::UiSlotCatalog(std::string_view prefix,
                              std::vector<std::string> variables)
     : prefix_(prefix), slots_(std::move(slots)),
       variables_(std::move(variables)) {
+  bindIds();
+}
+
+UiSlotCatalog::UiSlotCatalog(const UiSlotCatalog& other) { *this = other; }
+
+UiSlotCatalog& UiSlotCatalog::operator=(const UiSlotCatalog& other) {
+  if (this == &other) {
+    return *this;
+  }
+  prefix_    = other.prefix_;
+  slots_     = other.slots_;
+  variables_ = other.variables_;
+  // The copied declarations still point at `other`'s ids until this rebinds them.
+  bindIds();
+  return *this;
+}
+
+void UiSlotCatalog::bindIds() {
   // The declarations point at the ids owned here, so the catalog stays valid when the
   // caller's strings go away.
+  slotIds_.clear();
   slotIds_.reserve(slots_.size());
-  for (UiSlotDecl& slot : slots_) {
-    slotIds_.emplace_back(slot.id ? slot.id : "");
+  for (const UiSlotDecl& slot : slots_) {
+    slotIds_.emplace_back(slot.id);
   }
   for (size_t i = 0; i < slots_.size(); ++i) {
-    slots_[i].id = slotIds_[i].c_str();
+    slots_[i].id = slotIds_[i];
   }
 }
 
 const UiSlotDecl* UiSlotCatalog::find(std::string_view fullId) const {
   for (const UiSlotDecl& slot : slots_) {
-    if (fullId == std::string_view{slot.id ? slot.id : ""}) {
+    if (fullId == slot.id) {
       return &slot;
     }
   }
@@ -51,7 +70,7 @@ bool UiSlotCatalog::isKnownVariable(std::string_view id) const {
 
 std::string_view UiSlotCatalog::kindTextOf(std::string_view fullId) const {
   const UiSlotDecl* slot = find(fullId);
-  if (nullptr == slot || nullptr == slot->kind) {
+  if (nullptr == slot) {
     return {};
   }
   return slot->kind;

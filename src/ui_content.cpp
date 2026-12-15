@@ -223,8 +223,8 @@ std::string UiRegistry::slotsJson(const UiSlotCatalog& catalog,
   Json array = Json::array();
   for (const UiSlotDecl& slot : catalog.slots()) {
     Json item;
-    item["id"] = slot.id ? slot.id : "";
-    item["kind"] = slot.kind ? slot.kind : "";
+    item["id"] = slot.id;
+    item["kind"] = slot.kind;
     item["owner"] = "";
     array.push_back(std::move(item));
   }
