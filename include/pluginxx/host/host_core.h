@@ -25,6 +25,7 @@
 #include "pluginxx/host/domain_services.h"
 #include "pluginxx/host/broadcast_registry.h"
 #include "pluginxx/host/capability_chain.h"
+#include "pluginxx/host/id_rules.h"
 #include "pluginxx/runtime/manager_base.h"
 #include "pluginxx/runtime/op_driver.h"
 #include "utilxx_base/json.h"
@@ -99,39 +100,6 @@ inline bool isOfficialIdWithPrefix(std::string_view id, std::string_view prefix)
     return !prefix.empty() && id.rfind(prefix, 0) == 0;
 }
 
-/// `plugin.` 开头 = 插件命名空间 (具体归属还要用 [isIdOfPlugin] 判)
-inline bool isPluginScopedId(std::string_view id) {
-    return id.rfind("plugin.", 0) == 0;
-}
-
-/// 带尾点的归属判定: `plugin.<id>.` 才算自己的
-/// (带尾点才不会把 `plugin.ab.x` 认成插件 `a` 的)
-inline bool isIdOfPlugin(std::string_view id, std::string_view pluginId) {
-    if (!isPluginScopedId(id) || pluginId.empty()) {
-        return false;
-    }
-    const std::string prefix = "plugin." + std::string{pluginId} + ".";
-    return id.size() > prefix.size() && id.substr(0, prefix.size()) == prefix;
-}
-
-/// 插件短名 → 全名 (`drive.list` → `plugin.<id>.drive.list`)
-inline std::string qualifyOwnedId(std::string_view pluginId, std::string_view name) {
-    std::string out{"plugin."};
-    out.append(pluginId);
-    out.push_back('.');
-    out.append(name);
-    return out;
-}
-
-/// 全名 → 短名 (`plugin.<id>.drive.list` → `drive.list`；不是这个插件的全名时原样返回)
-inline std::string unqualifyOwnedId(std::string_view pluginId, std::string_view id) {
-    if (!isIdOfPlugin(id, pluginId)) {
-        return std::string{id};
-    }
-    const std::string prefix = "plugin." + std::string{pluginId} + ".";
-    return std::string{id.substr(prefix.size())};
-}
-
 inline bool jsonBool(const utilxx_base::Json& j, std::string_view key, bool fallback) {
     if (!j.is_object() || !j.contains(key) || !j[key].is_bool()) {
         return fallback;
@@ -177,28 +145,6 @@ inline BroadcastScope_e broadcastScopeOf(const utilxx_base::Json& j) {
 }
 
 } // namespace detail
-
-/// 主程序侧也用的 id 归属规则 (插槽 / 内容 / 能力名共用同一套字符串判断)
-
-/// `plugin.` 开头 = 插件命名空间 (具体归属还要用 [isIdOfPlugin] 判)
-inline bool isPluginScopedId(std::string_view id) {
-    return detail::isPluginScopedId(id);
-}
-
-/// 带尾点的归属判定: `plugin.<id>.` 才算自己的
-inline bool isIdOfPlugin(std::string_view id, std::string_view pluginId) {
-    return detail::isIdOfPlugin(id, pluginId);
-}
-
-/// 插件短名 → 全名 (`drive.list` → `plugin.<id>.drive.list`)
-inline std::string qualifyOwnedId(std::string_view pluginId, std::string_view name) {
-    return detail::qualifyOwnedId(pluginId, name);
-}
-
-/// 全名 → 短名 (`plugin.<id>.drive.list` → `drive.list`；不是这个插件的全名时原样返回)
-inline std::string unqualifyOwnedId(std::string_view pluginId, std::string_view id) {
-    return detail::unqualifyOwnedId(pluginId, id);
-}
 
 /// 一条功能扩展点的声明 (点 = 能力 id + 同名广播频道)
 ///
@@ -397,8 +343,8 @@ public:
 
         const std::string pluginId = this->pluginIdOf(inst);
         const bool        appOwned = this->isOfficialId(rawId);
-        if (!appOwned && detail::isPluginScopedId(rawId)
-            && !detail::isIdOfPlugin(rawId, pluginId)) {
+        if (!appOwned && isPluginScopedId(rawId)
+            && !isIdOfPlugin(rawId, pluginId)) {
             // 写全名时只能占自己的命名空间 (短名由主程序补全, 不会走到这里)
             return fail(
                 PLUGINXX_RESULT_ERR_PERMISSION,
@@ -407,9 +353,9 @@ public:
         }
         const std::string fullId
             = appOwned ? rawId
-                       : (detail::isPluginScopedId(rawId)
+                       : (isPluginScopedId(rawId)
                               ? rawId
-                              : detail::qualifyOwnedId(pluginId, rawId));
+                              : qualifyOwnedId(pluginId, rawId));
 
         std::string declError;
         if (!capabilities_->declares(fullId) && appOwned) {
@@ -498,9 +444,9 @@ public:
         const std::string fullId
             = this->isOfficialId(rawId)
                   ? rawId
-                  : (detail::isPluginScopedId(rawId)
+                  : (isPluginScopedId(rawId)
                          ? rawId
-                         : detail::qualifyOwnedId(pluginId, rawId));
+                         : qualifyOwnedId(pluginId, rawId));
         if (!capabilities_->unregisterProvider(fullId, inst->name, ownerTag)) {
             return PLUGINXX_RESULT_ERR_NOT_DECLARED;
         }
@@ -526,9 +472,9 @@ public:
         const std::string fullId
             = this->isOfficialId(rawId)
                   ? rawId
-                  : (detail::isPluginScopedId(rawId)
+                  : (isPluginScopedId(rawId)
                          ? rawId
-                         : detail::qualifyOwnedId(pluginId, rawId));
+                         : qualifyOwnedId(pluginId, rawId));
         const std::string scopeId
             = (scope && pluginxx_scope_ref_ok(scope) && scope->id.data && scope->id.size > 0)
                   ? std::string{scope->id.data, static_cast<size_t>(scope->id.size)}
@@ -933,10 +879,10 @@ public:
         }
         if (inst) {
             const std::string pluginId = this->pluginIdOf(inst);
-            if (!this->isOfficialId(decl.id) && !detail::isPluginScopedId(decl.id)) {
-                decl.id = detail::qualifyOwnedId(pluginId, decl.id);
-            } else if (detail::isPluginScopedId(decl.id)
-                       && !detail::isIdOfPlugin(decl.id, pluginId)) {
+            if (!this->isOfficialId(decl.id) && !isPluginScopedId(decl.id)) {
+                decl.id = qualifyOwnedId(pluginId, decl.id);
+            } else if (isPluginScopedId(decl.id)
+                       && !isIdOfPlugin(decl.id, pluginId)) {
                 if (error) {
                     *error = "declare_broadcast: `" + decl.id + "` is not in `plugin."
                              + pluginId + ".`";
@@ -951,7 +897,7 @@ public:
         /// (声明里显式写 `"publish": "owner"` 的仍只有属主能发)。
         /// 官方 `musicxx.*` 频道不走这里 (它们由应用声明, owner 为空)。
         if (detail::jsonString(spec, "publish").empty()
-            && detail::isPluginScopedId(decl.id)) {
+            && isPluginScopedId(decl.id)) {
             decl.publish = BroadcastPublisher_e::Anyone;
         }
         decl.pushOnSubscribe = detail::jsonBool(spec, "pushOnSubscribe", false);
