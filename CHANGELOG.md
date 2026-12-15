@@ -1,5 +1,15 @@
 # 变更记录
 
+- **`pluginxx/host/ui_generate.h`（新头，header-only）**：调一次插件界面生成函数的公共部分。
+  `UiGenerateState` 记一次请求的完成状态，`finish` 是主程序给的回调（只调一次，在完成它的线程上）；
+  `uiGenerateDone` 是 `PluginxxOperatorNotify::done` 的实现（取出文本、释放等待者）；
+  `runUiGenerate` 调生成函数，把抛出的异常与非空 `error_out` 都按 `PLUGINXX_OPERATOR_FAILED` 结束
+  （`error_out` 的内存用主程序堆 `free` 释放）。同一份状态被启动方与晚到的 notify 共享，重复完成无效。
+
+- **`UiRegistry::storeContentResult`**：只写结果（升 `rev`、存 `lastJson` / `lastData`），
+  不拼载荷 JSON；可选出参把存进去的界面 JSON 与 `data` 直接交回调用方（只解析一次，
+  不用把 `lastJson` 再解一遍）。`buildContentPayload` 改为调它再拼载荷，行为不变。
+
 - **核心 vtable 加表头**（破坏性；布局变了，旧插件二进制要重编）
   - `PluginxxHostVtable` 最前多了 `uint32_t struct_size` 与 `int32_t version`，三个成员
     （`alloc` / `free` / `query_interface`）顺序不变；`alloc` 的偏移从 0 变成 8；

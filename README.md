@@ -67,6 +67,7 @@ include/pluginxx/
           capability_chain.h (阶段链顺序 + JSON 补丁合并)、
           kind_registry.h (形态注册表: 清单 kind → 运行器校验/加载/卸载)、
           ui_slots.h (界面插槽表与形态)、ui_content.h (内容注册表 + 缓存 + 变量绑定)、
+          ui_generate.h (调插件界面生成函数: 只完成一次、异常与 error_out 按失败收尾)、
           manifest_targets.h (多目标清单解析: os / arch 标签),
           ffi_bridge.h (主程序与框架之间的边界件: EventQueue / RequestRegistry / 跨堆字符串),
           domain_services.h (业务数据入口 DomainServices: 通用表需要主程序数据的入口)、

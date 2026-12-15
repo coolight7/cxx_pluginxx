@@ -68,26 +68,51 @@ std::vector<UiContent*> UiRegistry::contentsOn(std::string_view pluginId,
   return out;
 }
 
-std::string UiRegistry::buildContentPayload(std::string_view fullId,
-                                           std::string_view jsonText,
-                                           std::string_view error) {
+bool UiRegistry::storeContentResult(std::string_view fullId,
+                                    std::string_view jsonText,
+                                    std::string_view error,
+                                    utilxx_base::Json* outJson,
+                                    utilxx_base::Json* outData) {
   UiContent* content = findContent(fullId);
   if (nullptr == content) {
-    return {};
+    return false;
   }
   ++content->rev;
   if (error.empty()) {
     // The generator answers {"json": …, "data": …}; a plain UI JSON is accepted too.
     Json body = parseSafe(jsonText);
+    utilxx_base::Json docJson;
+    utilxx_base::Json dataJson;
     if (body.is_object() && body.contains("json")) {
-      content->lastJson = body["json"].dump();
-      content->lastData =
-          body.contains("data") ? body["data"].dump() : std::string{};
+      docJson = body["json"];
+      dataJson = body.contains("data") ? body["data"] : utilxx_base::Json{};
+      content->lastJson = docJson.dump();
+      content->lastData = body.contains("data") ? dataJson.dump() : std::string{};
     } else {
+      docJson = body;
       content->lastJson = body.is_null() ? std::string{"null"} : body.dump();
       content->lastData.clear();
     }
     content->hasResult = true;
+    if (outJson != nullptr) {
+      *outJson = std::move(docJson);
+    }
+    if (outData != nullptr) {
+      *outData = std::move(dataJson);
+    }
+  }
+  return true;
+}
+
+std::string UiRegistry::buildContentPayload(std::string_view fullId,
+                                           std::string_view jsonText,
+                                           std::string_view error) {
+  if (!storeContentResult(fullId, jsonText, error)) {
+    return {};
+  }
+  UiContent* content = findContent(fullId);
+  if (nullptr == content) {
+    return {};
   }
   Json payload;
   payload["slot"] = content->slot;

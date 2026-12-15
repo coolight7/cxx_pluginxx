@@ -20,6 +20,8 @@
 #include "pluginxx/api/ui.h"
 #include "pluginxx/host/ui_slots.h"
 
+#include "utilxx_base/json.h"
+
 #include <cstdint>
 #include <map>
 #include <string>
@@ -112,11 +114,25 @@ public:
   std::vector<UiContent*> contentsOn(std::string_view pluginId,
                                      std::string_view slot);
 
+  /// Store one generated result and bump `rev` (no payload JSON is built).
+  ///
+  /// Same result rules as [buildContentPayload]: `jsonText` may be the wrapper
+  /// `{"json":…,"data":…}` or a plain UI JSON, and a non-empty [error] keeps the last good
+  /// result. `outJson` receives the stored UI JSON and `outData` its `data` part (null when
+  /// absent) — parsed once, so callers that only need the JSON do not parse `lastJson` back.
+  /// Returns false when the content is gone.
+  bool storeContentResult(std::string_view fullId,
+                          std::string_view jsonText,
+                          std::string_view error,
+                          utilxx_base::Json* outJson = nullptr,
+                          utilxx_base::Json* outData = nullptr);
+
   /// Build the payload of one generated result and bump its `rev`.
   ///
   /// Shape: `{"slot","id","shortId","plugin","rev","json"|"error"}`. `jsonText` may be the
   /// wrapper `{"json":…,"data":…}` or a plain UI JSON. [error] non-empty means this attempt
   /// failed; the last good result is kept. Returns an empty string when the content is gone.
+  /// Same as [storeContentResult] followed by serializing the payload.
   std::string buildContentPayload(std::string_view fullId,
                                   std::string_view jsonText,
                                   std::string_view error);
