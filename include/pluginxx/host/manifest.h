@@ -6,6 +6,7 @@
 ///   [parsePluginManifestFromString] / [parseBuiltinManifest] (内嵌清单);
 /// - 资源声明: [PluginManifestResources] (skill/memory/mcp; 相对路径已解析为绝对);
 /// - 接口声明: [PluginManifestInterfaces] (require/optional 接口名清单);
+/// - 端声明: [PluginManifestSides] (清单 `sides` 字段, 框架只解析不解释);
 /// - 入口路径解析: [resolvePluginEntryPath] (平台扩展名修正 + 配置子目录回退);
 /// - 插件形态: 清单 `kind` 字段 (缺省 = 空串, 按动态库插件处理);
 /// - 依赖排序: [PluginSortItem] / [topoSortPlugins] (Kahn 拓扑排序)。
@@ -112,6 +113,22 @@ struct PluginManifestInterfaces {
     }
 };
 
+/// 插件清单端声明 (plugin.yaml 可选段 `sides`): 插件自己写在哪些端可用
+///
+/// - 写法: 必须写成列表, 把插件支持的端逐个列出 —— `sides: [agent]` /
+///   `sides: [client]` / `sides: [agent, client]`
+/// - 非列表写法 (标量 / 映射) 记一条警告并忽略, 等于没有声明
+/// - 框架不解释取值: 原样返回写下的名字, 由主程序按自己的端定义解释与校验
+///   (agentxx 的解释见 `agentxx/plugin/plugin_sides.h`)
+/// - 段缺失或列表为空时 `names` 为空, 等于没有声明
+struct PluginManifestSides {
+    std::vector<std::string> names; ///< 清单书写顺序
+
+    bool empty() const {
+        return names.empty();
+    }
+};
+
 /// 解析插件目录 plugin.yaml 清单 (name/entry/depends/optional_depends)
 /// - 返回 false 表示解析失败 (目录无 plugin.yaml 或 yaml 非法/缺字段);
 ///   YAML 非法时记日志, 无 manifest 不记 (调用方决定日志策略)
@@ -125,6 +142,8 @@ struct PluginManifestInterfaces {
 /// - version / description / apiVersion 非空时输出清单里的展示字段与声明代次
 ///   (`api_version`); 动态库插件这些值由插件 `get_info` 给, 解释执行的形态
 ///   只能从清单读
+/// - sides 非空时输出来自清单端声明段 (`sides`, 见 PluginManifestSides);
+///   段缺失时保持为空 —— 端声明不参与 manifest 合法性判定
 PLUGINXX_API bool parsePluginManifest(
     const std::filesystem::path& dir,
     std::string&                 name,
@@ -136,7 +155,8 @@ PLUGINXX_API bool parsePluginManifest(
     std::string*                 kind       = nullptr,
     std::string*                 version    = nullptr,
     std::string*                 description = nullptr,
-    int32_t*                     apiVersion  = nullptr
+    int32_t*                     apiVersion  = nullptr,
+    PluginManifestSides*         sides       = nullptr
 );
 
 /// 从 YAML 字符串解析插件清单 (内置内嵌 `plugin.yaml` 原文路径)
@@ -155,7 +175,8 @@ PLUGINXX_API bool parsePluginManifestFromString(
     std::string*                 kind       = nullptr,
     std::string*                 version    = nullptr,
     std::string*                 description = nullptr,
-    int32_t*                     apiVersion  = nullptr
+    int32_t*                     apiVersion  = nullptr,
+    PluginManifestSides*         sides       = nullptr
 );
 
 /// 尝试从内置内嵌清单解析 (优先于文件系统)
@@ -172,7 +193,8 @@ PLUGINXX_API bool parseBuiltinManifest(
     std::string*              kind       = nullptr,
     std::string*              version    = nullptr,
     std::string*              description = nullptr,
-    int32_t*                  apiVersion  = nullptr
+    int32_t*                  apiVersion  = nullptr,
+    PluginManifestSides*      sides       = nullptr
 );
 
 /// 目录插件 entry 相对路径 → 当前平台的绝对库路径:

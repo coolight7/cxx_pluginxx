@@ -166,7 +166,8 @@ bool parseManifestNode(
     std::string*                 kind,
     std::string*                 version,
     std::string*                 description,
-    int32_t*                     apiVersion
+    int32_t*                     apiVersion,
+    PluginManifestSides*         sides
 ) {
     try {
         name  = node["name"] ? node["name"].as<std::string>() : std::string{};
@@ -176,6 +177,33 @@ bool parseManifestNode(
             *kind = node["kind"] && node["kind"].IsScalar()
                         ? node["kind"].as<std::string>()
                         : std::string{};
+        }
+        // 端声明段: 必须写成列表, 逐项取名字原文 (含义由主程序解释)
+        if (sides) {
+            *sides = PluginManifestSides{};
+            const YAML::Node section = node["sides"];
+            if (section) {
+                if (section.IsSequence()) {
+                    for (const auto& item : section) {
+                        if (!item.IsScalar()) {
+                            XX_LOGW(
+                                "Plugin manifest `{}`: `sides` list has a non-name item, ignored",
+                                logHint
+                            );
+                            continue;
+                        }
+                        auto v = item.as<std::string>();
+                        if (!v.empty()) {
+                            sides->names.push_back(std::move(v));
+                        }
+                    }
+                } else {
+                    XX_LOGW(
+                        "Plugin manifest `{}`: `sides` must be a list of side names, ignored",
+                        logHint
+                    );
+                }
+            }
         }
         // 展示字段与声明代次: 动态库插件从 `get_info` 取, 解释执行的形态只能读清单
         if (version) {
@@ -362,7 +390,8 @@ bool parsePluginManifest(
     std::string*                 kind,
     std::string*                 version,
     std::string*                 description,
-    int32_t*                     apiVersion
+    int32_t*                     apiVersion,
+    PluginManifestSides*         sides
 ) {
     auto            yamlPath = dir / "plugin.yaml";
     std::error_code ec;
@@ -384,7 +413,8 @@ bool parsePluginManifest(
             kind,
             version,
             description,
-            apiVersion
+            apiVersion,
+            sides
         );
     } catch (const std::exception& e) {
         XX_LOGE("Parse plugin manifest `{}` failed: {}", yamlPath.string(), e.what());
@@ -404,7 +434,8 @@ bool parsePluginManifestFromString(
     std::string*                 kind,
     std::string*                 version,
     std::string*                 description,
-    int32_t*                     apiVersion
+    int32_t*                     apiVersion,
+    PluginManifestSides*         sides
 ) {
     if (yamlStr.empty()) {
         return false;
@@ -426,7 +457,8 @@ bool parsePluginManifestFromString(
             kind,
             version,
             description,
-            apiVersion
+            apiVersion,
+            sides
         );
     } catch (const std::exception& e) {
         XX_LOGE("Parse builtin manifest failed: {}", e.what());
@@ -445,7 +477,8 @@ bool parseBuiltinManifest(
     std::string*              kind,
     std::string*              version,
     std::string*              description,
-    int32_t*                  apiVersion
+    int32_t*                  apiVersion,
+    PluginManifestSides*      sides
 ) {
     auto* m = findBuiltinManifest(pluginName);
     if (!m || pluginStringView2std(m->yaml).empty()) {
@@ -464,7 +497,8 @@ bool parseBuiltinManifest(
         kind,
         version,
         description,
-        apiVersion
+        apiVersion,
+        sides
     );
 }
 
