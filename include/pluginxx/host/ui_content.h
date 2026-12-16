@@ -1,21 +1,19 @@
-/// Declarative UI registry: entries, content and plugin-declared slots.
+/// 声明式界面注册表: 声明项、内容与插件声明的插槽。
 ///
-/// The host owns one registry and touches it from its framework thread only (registration,
-/// removal, snapshots). Generation and event delivery stay in the host: it decides where the
-/// generate function runs and which event it pushes.
+/// 主程序持有一份注册表, 只在自己的框架线程上操作它 (注册、移除、快照)。
+/// 生成与事件投递留在主程序里: 由它决定生成函数在哪跑、推哪个事件。
 ///
-/// What lives here is the project independent part:
-/// - the three record types and their storage, with insertion-order counters (`seq`) so
-///   snapshots are stable under equal sort weights;
-/// - the result cache of a content (`rev` grows on every generated result);
-/// - the snapshot JSON used by the `<app>.ui` table (`id` / `type` / `data` / `slot` /
-///   `inputs` / `rev` keys are the wire shape; the legacy names `shortId` / `depict` /
-///   `deps` are no longer written — a host that still needs them for a scripting layer
-///   writes them in its own bridge);
-/// - detaching everything an instance owns when it stops or unloads.
+/// 这里放的是与项目无关的部分:
+/// - 三种记录类型及其存储, 带按插入顺序递增的计数 (`seq`), 使排序权重相同时
+///   快照顺序仍然稳定;
+/// - 内容的结果缓存 (`rev` 每生成出一份结果加一);
+/// - `<app>.ui` 表用的快照 JSON (`id` / `type` / `data` / `slot` /
+///   `inputs` / `rev` 这些键是传输形状; 旧名 `shortId` / `depict` /
+///   `deps` 不再写出 —— 还需要它们的脚本层由主程序在自己的桥接里补);
+/// - 实例停止或卸载时摘下它拥有的全部内容。
 ///
-/// Namespace and payload validation stay in the host: what a `title` is required for, and
-/// which data fields are clamped, is project policy.
+/// 命名空间与数据校验留在主程序: `title` 哪些场景必填、哪些数据字段要裁剪,
+/// 都属于项目规则。
 #ifndef PLUGINXX_HOST_UI_CONTENT_H
 #define PLUGINXX_HOST_UI_CONTENT_H
 
@@ -33,56 +31,56 @@
 namespace pluginxx {
 namespace host {
 
-/// One registered declaration item (lifetime = the plugin instance).
+/// 一个已注册的声明项 (生命周期 = 插件实例)。
 struct UiEntry {
-  std::string plugin;    ///< instance name
-  std::string pluginId;  ///< plugin id
-  std::string id;       ///< full id (plugin.<pluginId>.<name>)
-  std::string type;     ///< slot id
-  std::string dataJson; ///< declarative payload (JSON object)
+  std::string plugin;    ///< 实例名
+  std::string pluginId;  ///< 插件 id
+  std::string id;       ///< 完整 id (plugin.<pluginId>.<name>)
+  std::string type;     ///< 插槽 id
+  std::string dataJson; ///< 声明数据 (JSON 对象)
   int32_t order = 0;
-  uint64_t seq = 0; ///< registration order (keeps equal orders stable)
+  uint64_t seq = 0; ///< 注册顺序 (权重相同时保持稳定)
 
-  /// Redraw counter: only a re-register or an explicit refresh bumps it.
+  /// 重绘计数: 只有重复注册或显式刷新才会加一。
   int32_t rev = 0;
 };
 
-/// One piece of content (a UI JSON generated on demand for a slot).
+/// 一条内容 (按需为插槽生成的 UI JSON)。
 struct UiContent {
-  std::string plugin;    ///< instance name
-  std::string pluginId;  ///< plugin id
-  std::string id;       ///< short id
+  std::string plugin;    ///< 实例名
+  std::string pluginId;  ///< 插件 id
+  std::string id;       ///< 短 id
   std::string fullId;   ///< plugin.<pluginId>.<id>
-  std::string slot;     ///< full slot id
-  std::string title;    ///< display name (empty = use the id)
-  std::string depict;   ///< one line description (may be empty)
-  std::string routesJson; ///< page routes (JSON array; only for page backgrounds)
-  std::string depsJson;   ///< generation inputs (JSON array of variable ids)
+  std::string slot;     ///< 完整插槽 id
+  std::string title;    ///< 显示名 (空 = 用 id)
+  std::string depict;   ///< 一行说明 (可以为空)
+  std::string routesJson; ///< 页面路由 (JSON 数组; 只对页面背景有意义)
+  std::string depsJson;   ///< 生成输入 (变量 id 的 JSON 数组)
   int32_t order = 0;
   int32_t minIntervalMs = 0;
-  int32_t rev = 0; ///< result version (every generated result +1)
-  uint64_t seq = 0; ///< registration order
+  int32_t rev = 0; ///< 结果版本 (每生成出一份结果 +1)
+  uint64_t seq = 0; ///< 注册顺序
   bool fromJs = false;
-  PluginxxUiContentSpec spec{}; ///< copy (holds the generate function)
+  PluginxxUiContentSpec spec{}; ///< 副本 (持有生成函数)
 
-  /// Last generated result (kept so a failure does not blank the UI).
-  std::string lastJson;   ///< UI JSON text
-  std::string lastData;   ///< optional data JSON text
+  /// 最后一份生成结果 (保留它, 失败时界面不会变空)。
+  std::string lastJson;   ///< UI JSON 文本
+  std::string lastData;   ///< 可选的数据 JSON 文本
   bool hasResult = false;
 
-  /// Generation inputs as a list (`depsJson` is the single source of truth)
+  /// 生成输入列表 (`depsJson` 是唯一来源)
   ///
-  /// The parsed list is kept and reused until `depsJson` is assigned a new text.
+  /// 解析好的列表会保留复用, 直到 `depsJson` 被写入新文本。
   std::vector<std::string> inputs() const;
 
 private:
 
-  /// Parsed cache for [inputs] (inner bookkeeping; not part of the record's data)
+  /// [inputs] 的解析缓存 (内部记账用; 不属于记录的数据)
   mutable std::string              inputsCacheText;
   mutable std::vector<std::string> inputsCache;
 };
 
-/// A slot declared by a plugin (its lifetime follows the plugin instance).
+/// 插件声明的插槽 (生命周期跟随插件实例)。
 struct UiSlot {
   std::string plugin;
   std::string pluginId;
@@ -91,7 +89,7 @@ struct UiSlot {
   uint64_t seq = 0;
 };
 
-/// Result of [UiRegistry::detachOwner]: which tables actually changed.
+/// [UiRegistry::detachOwner] 的结果: 哪些表真的变了。
 struct UiDetachResult {
   bool entries = false;
   bool contents = false;
@@ -151,50 +149,50 @@ public:
   UiEntry* findEntry(std::string_view fullId);
   UiContent* findContent(std::string_view fullId);
 
-  /// Content a plugin put on one slot (empty [pluginId] = any owner).
+  /// 某插件放在某插槽上的内容 (空的 [pluginId] = 不限属主)。
   std::vector<UiContent*> contentsOn(std::string_view pluginId,
                                      std::string_view slot);
 
-  /// Store one generated result and bump `rev` (no payload JSON is built).
+  /// 存一份生成结果并把 `rev` 加一 (不拼结果 JSON)。
   ///
-  /// Same result rules as [buildContentPayload]: `jsonText` may be the wrapper
-  /// `{"json":…,"data":…}` or a plain UI JSON, and a non-empty [error] keeps the last good
-  /// result. `outJson` receives the stored UI JSON and `outData` its `data` part (null when
-  /// absent) — parsed once, so callers that only need the JSON do not parse `lastJson` back.
-  /// Returns false when the content is gone.
+  /// 结果规则与 [buildContentPayload] 相同: `jsonText` 可以是包装形式
+  /// `{"json":…,"data":…}` 或纯 UI JSON, 且 [error] 非空时保留上一份有效
+  /// 结果。`outJson` 收到存下的 UI JSON, `outData` 收到它的 `data` 部分 (没有时为
+  /// null) —— 只解析一次, 只要 JSON 的调用方不必再解析 `lastJson`。
+  /// 内容已经不存在时返回 false。
   bool storeContentResult(std::string_view fullId,
                           std::string_view jsonText,
                           std::string_view error,
                           utilxx_base::Json* outJson = nullptr,
                           utilxx_base::Json* outData = nullptr);
 
-  /// Build the payload of one generated result and bump its `rev`.
+  /// 拼一份生成结果的数据并推进它的 `rev`。
   ///
-  /// Shape: `{"slot","id","shortId","plugin","rev","json"|"error"}`. `jsonText` may be the
-  /// wrapper `{"json":…,"data":…}` or a plain UI JSON. [error] non-empty means this attempt
-  /// failed; the last good result is kept. Returns an empty string when the content is gone.
-  /// Same as [storeContentResult] followed by serializing the payload.
+  /// 形状: `{"slot","id","shortId","plugin","rev","json"|"error"}`。`jsonText` 可以是
+  /// 包装形式 `{"json":…,"data":…}` 或纯 UI JSON。[error] 非空表示这次尝试
+  /// 失败, 上一份有效结果保留。内容不存在时返回空字符串。
+  /// 等于先调 [storeContentResult] 再把数据序列化。
   std::string buildContentPayload(std::string_view fullId,
                                   std::string_view jsonText,
                                   std::string_view error);
 
-  /// Snapshot of the declaration items (`[]` when none); sorted by type / order / seq.
+  /// 声明项的快照 (没有时为 `[]`); 按 type / order / seq 排序。
   std::string entriesJson(std::string_view pluginId = {}) const;
 
-  /// Snapshot of the content registry; sorted by slot / order / seq.
+  /// 内容注册表的快照; 按 slot / order / seq 排序。
   ///
-  /// Wire shape of one item: `id` (full name), `short`, `plugin`, `slot`, `title`,
-  /// `subtitle`, `routes`, `order`, `minIntervalMs`, `inputs`, `rev`.
+  /// 单条内容的传输形状: `id` (完整名), `short`, `plugin`, `slot`, `title`,
+  /// `subtitle`, `routes`, `order`, `minIntervalMs`, `inputs`, `rev`。
   std::string contentsJson(std::string_view pluginId = {}) const;
 
-  /// Snapshot of one content as the registry wire shape (empty when it is gone).
+  /// 单条内容按注册表传输形状的快照 (不存在时为空)。
   std::string contentJson(std::string_view fullId) const;
 
-  /// Snapshot of the slot table: the host's reserved slots plus the declared ones.
+  /// 插槽表的快照: 主程序保留的插槽加上插件声明的。
   std::string slotsJson(const UiSlotCatalog& catalog,
                         std::string_view pluginId = {}) const;
 
-  /// Drop everything [instanceName] owns (called when it stops or unloads).
+  /// 摘下 [instanceName] 拥有的全部内容 (在它停止或卸载时调用)。
   UiDetachResult detachOwner(std::string_view instanceName);
 
 private:

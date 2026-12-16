@@ -755,7 +755,7 @@ inline void replayRuntimeActionsInternal(
             asio::post(executor, [weakRuntime, action, queue] {
                 runRuntimeAction(weakRuntime, action, queue);
             });
-        } catch (...) { /* retain the action for the next executor binding */
+        } catch (...) { /* 保留这个动作, 等下一次绑定执行器时再处理 */
         }
     }
 }

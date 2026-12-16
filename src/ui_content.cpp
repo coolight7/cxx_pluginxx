@@ -32,7 +32,7 @@ Json contentItemJson(const UiContent& content) {
   item["short"] = content.id;
   item["plugin"] = content.pluginId;
   item["slot"] = content.slot;
-  // The display name has to be known before the content exists (selectable slots).
+  // 显示名必须在内容存在之前就知道 (可选插槽)。
   if (!content.title.empty()) {
     item["title"] = content.title;
   }
@@ -222,7 +222,7 @@ bool UiRegistry::storeContentResult(std::string_view fullId,
   }
   ++content->rev;
   if (error.empty()) {
-    // The generator answers {"json": …, "data": …}; a plain UI JSON is accepted too.
+    // 生成器回答 {"json": …, "data": …}; 纯 UI JSON 也接受。
     Json body = parseSafe(jsonText);
     utilxx_base::Json docJson;
     utilxx_base::Json dataJson;
@@ -264,7 +264,7 @@ std::string UiRegistry::buildContentPayload(std::string_view fullId,
   Json payload;
   payload["slot"] = content->slot;
   payload["id"] = content->fullId;
-  // `short` is the new name, `shortId` stays for clients that still read it
+  // `short` 是新字段名, `shortId` 留给仍在读旧字段的客户端
   payload["shortId"] = content->id;
   payload["short"] = content->id;
   payload["plugin"] = content->pluginId;
@@ -303,7 +303,7 @@ std::string UiRegistry::entriesJson(std::string_view pluginId) const {
     Json item;
     item["id"] = entry->id;
     item["plugin"] = entry->pluginId;
-    // `slot` is the new name, `type` stays for hosts that still read it
+    // `slot` 是新字段名, `type` 留给仍在读旧字段的主程序
     item["type"] = entry->type;
     item["slot"] = entry->type;
     item["order"] = entry->order;

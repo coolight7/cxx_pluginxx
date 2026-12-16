@@ -22,14 +22,13 @@ UiSlotCatalog& UiSlotCatalog::operator=(const UiSlotCatalog& other) {
   prefix_    = other.prefix_;
   slots_     = other.slots_;
   variables_ = other.variables_;
-  // The copied declarations still point at `other`'s ids until this rebinds them.
+  // 拷贝出来的声明仍指向 `other` 的 id, 要等这里重新绑定后才指向自己的。
   bindIds();
   return *this;
 }
 
 void UiSlotCatalog::bindIds() {
-  // The declarations point at the ids owned here, so the catalog stays valid when the
-  // caller's strings go away.
+  // 声明指向这里持有的 id, 所以调用方的字符串释放后目录仍然有效。
   slotIds_.clear();
   slotIds_.reserve(slots_.size());
   for (const UiSlotDecl& slot : slots_) {
